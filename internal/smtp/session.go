@@ -111,10 +111,18 @@ func (s *session) finishData() {
 
 	if s.saver != nil {
 		msg := append([]byte(nil), s.data.Bytes()...)
-		if path, err := s.saver.Save(msg); err != nil {
-			s.logger.Printf("[deadletter] failed to store email: %v", err)
-		} else {
-			s.logger.Printf("[deadletter] stored email at %s", path)
+		meta, err := s.saver.Save(msg)
+		if meta != nil {
+			s.logger.Printf("[deadletter] stored email at %s", meta.Path)
+		}
+		if err != nil {
+			msg := "failed to index email"
+			if meta == nil {
+				msg = "failed to store email"
+			}
+			s.logger.Printf("[deadletter] %s: %v", msg, err)
+		} else if meta != nil && meta.JSONPath != "" {
+			s.logger.Printf("[deadletter] indexed email at %s", meta.JSONPath)
 		}
 	}
 

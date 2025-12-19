@@ -1,16 +1,20 @@
-# 📮 Deadletter v0.2
+# Deadletter
 
-Deadletter is a minimal SMTP sink `for now`.
+A tiny SMTP sink for local development. Every message is stored exactly as sent (`.eml`), a sibling `.json` captures metadata, and a minimal HTTP API lets you inspect what landed.
 
-It listens on a local SMTP port, accepts any email, and logs when a message is received.  
-Nothing is forwarded. Nothing is delivered.
-
-This is an early version focused only on receiving emails.
-
----
-
-## Running
+## Run
 
 ```bash
-go run ./cmd/deadletter
+go run ./cmd/deadletter \
+  -addr ":1025" \
+  -http-addr ":8025" \
+  -data-dir ./data
 ```
+
+Startup logs show both ports and the data directory.
+
+## HTTP API
+
+- `GET /emails` → list metadata ordered by `received_at` desc  
+- `GET /emails/{id}` → return the JSON metadata  
+- `GET /emails/{id}/raw` → return the raw `.eml` (`Content-Type: message/rfc822`)

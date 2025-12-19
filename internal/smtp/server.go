@@ -40,7 +40,7 @@ func (s *Server) ListenAndServe() error {
 	}
 	defer ln.Close()
 
-	s.Logger.Printf("deadletter %v listening on %s", "v0.1", s.Addr)
+	s.Logger.Printf("deadletter smtp listening on %s", s.Addr)
 
 	for {
 		conn, err := ln.Accept()
