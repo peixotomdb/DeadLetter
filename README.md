@@ -1,4 +1,4 @@
-# 📮 Deadletter v0.1
+# 📮 Deadletter v0.2
 
 Deadletter is a minimal SMTP sink `for now`.
 

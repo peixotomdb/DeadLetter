@@ -23,3 +23,6 @@ coverage.out
 
 # Env
 .env
+
+# Data
+data/*

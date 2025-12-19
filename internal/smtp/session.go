@@ -2,9 +2,12 @@ package smtp
 
 import (
 	"bufio"
+	"bytes"
 	"log"
 	"net"
 	"strings"
+
+	"github.com/peixotomdb/deadletter/internal/storage"
 )
 
 const banner = "220 deadletter SMTP ready\r\n"
@@ -15,17 +18,20 @@ type session struct {
 	reader *bufio.Reader
 	writer *bufio.Writer
 	logger *log.Logger
+	saver  *storage.Saver
 
 	inData bool
 	size   int
+	data   bytes.Buffer
 }
 
-func newSession(conn net.Conn, logger *log.Logger) *session {
+func newSession(conn net.Conn, logger *log.Logger, saver *storage.Saver) *session {
 	return &session{
 		conn:   conn,
 		reader: bufio.NewReader(conn),
 		writer: bufio.NewWriter(conn),
 		logger: logger,
+		saver:  saver,
 	}
 }
 
@@ -35,15 +41,20 @@ func (s *session) handle() {
 	s.write(banner)
 
 	for {
-		line, err := s.reader.ReadString('\n')
+		rawLine, err := s.reader.ReadString('\n')
 		if err != nil {
 			return
 		}
 
-		line = strings.TrimRight(line, "\r\n")
+		line := strings.TrimRight(rawLine, "\r\n")
 
 		if s.inData {
-			s.handleData(line)
+			if line == "." {
+				s.finishData()
+				continue
+			}
+
+			s.appendData(rawLine)
 			continue
 		}
 
@@ -74,6 +85,8 @@ func (s *session) handleCommand(line string) bool {
 
 	case upper == "DATA":
 		s.inData = true
+		s.data.Reset()
+		s.size = 0
 		s.write("354 End data with <CR><LF>.<CR><LF>\r\n")
 
 	case upper == "QUIT":
@@ -87,15 +100,24 @@ func (s *session) handleCommand(line string) bool {
 	return false
 }
 
-func (s *session) handleData(line string) {
-	if line == "." {
-		s.inData = false
-		s.write("250 Message accepted\r\n")
+func (s *session) appendData(rawLine string) {
+	s.size += len(rawLine)
+	s.data.WriteString(rawLine)
+}
 
-		s.logger.Printf("[deadletter] received email (%d bytes)", s.size)
-		s.size = 0
-		return
+func (s *session) finishData() {
+	s.inData = false
+	s.write("250 Message accepted\r\n")
+
+	if s.saver != nil {
+		msg := append([]byte(nil), s.data.Bytes()...)
+		if path, err := s.saver.Save(msg); err != nil {
+			s.logger.Printf("[deadletter] failed to store email: %v", err)
+		} else {
+			s.logger.Printf("[deadletter] stored email at %s", path)
+		}
 	}
 
-	s.size += len(line) + 2 // include CRLF
+	s.logger.Printf("[deadletter] received email (%d bytes)", s.size)
+	s.size = 0
 }

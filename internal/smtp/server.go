@@ -4,16 +4,19 @@ import (
 	"fmt"
 	"log"
 	"net"
+
+	"github.com/peixotomdb/deadletter/internal/storage"
 )
 
 // Server listens for SMTP clients and spawns a Session for every connection.
 type Server struct {
 	Addr   string
 	Logger *log.Logger
+	Saver  *storage.Saver
 }
 
 // NewServer builds a Server with sensible defaults for address and logging.
-func NewServer(addr string, logger *log.Logger) *Server {
+func NewServer(addr string, logger *log.Logger, saver *storage.Saver) *Server {
 	if addr == "" {
 		addr = ":1025"
 	}
@@ -25,6 +28,7 @@ func NewServer(addr string, logger *log.Logger) *Server {
 	return &Server{
 		Addr:   addr,
 		Logger: logger,
+		Saver:  saver,
 	}
 }
 
@@ -45,6 +49,6 @@ func (s *Server) ListenAndServe() error {
 			continue
 		}
 
-		go newSession(conn, s.Logger).handle()
+		go newSession(conn, s.Logger, s.Saver).handle()
 	}
 }
