@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Go build
+bin/
+dist/
+*.exe
+*.out
+*.test
+
+# Go workspace
+go.work
+go.work.sum
+
+# Go coverage
+coverage.out
+
+# Editor / IDE
+.vscode/
+.idea/
+
+# Env
+.env
