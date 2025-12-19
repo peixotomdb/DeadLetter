@@ -8,13 +8,14 @@ import (
 
 // Server encapsulates the HTTP API dependencies.
 type Server struct {
-	Addr   string
-	Logger *log.Logger
-	Saver  *storage.Saver
+	Addr    string
+	Logger  *log.Logger
+	Saver   *storage.Saver
+	Origins []string
 }
 
 // NewServer configures a new HTTP API server backed by the storage layer.
-func NewServer(addr string, logger *log.Logger, saver *storage.Saver) *Server {
+func NewServer(addr string, logger *log.Logger, saver *storage.Saver, origins []string) *Server {
 	if addr == "" {
 		addr = ":8025"
 	}
@@ -23,9 +24,10 @@ func NewServer(addr string, logger *log.Logger, saver *storage.Saver) *Server {
 	}
 
 	return &Server{
-		Addr:   addr,
-		Logger: logger,
-		Saver:  saver,
+		Addr:    addr,
+		Logger:  logger,
+		Saver:   saver,
+		Origins: origins,
 	}
 }
 

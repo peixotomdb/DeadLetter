@@ -8,7 +8,8 @@ A tiny SMTP sink for local development. Every message is stored exactly as sent 
 go run ./cmd/deadletter \
   -addr ":1025" \
   -http-addr ":8025" \
-  -data-dir ./data
+  -data-dir ./data \
+  -http-allow-origins "http://localhost:3000"
 ```
 
 Startup logs show both ports and the data directory.

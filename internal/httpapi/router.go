@@ -1,13 +1,30 @@
 package httpapi
 
 import (
+	"net/http"
+
+	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 )
 
 func (s *Server) buildRouter() *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
-	router.Use(gin.LoggerWithWriter(s.Logger.Writer()), gin.Recovery())
+	corsConfig := cors.Config{
+		AllowMethods: []string{http.MethodGet, http.MethodOptions},
+		AllowHeaders: []string{"*"},
+	}
+	if len(s.Origins) == 0 {
+		corsConfig.AllowAllOrigins = true
+	} else {
+		corsConfig.AllowOrigins = s.Origins
+	}
+
+	router.Use(
+		gin.LoggerWithWriter(s.Logger.Writer()),
+		gin.Recovery(),
+		cors.New(corsConfig),
+	)
 
 	emails := router.Group("/emails")
 	{
