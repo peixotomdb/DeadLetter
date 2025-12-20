@@ -1,5 +1,7 @@
 "use client"
 
+import { useCallback, useMemo } from "react"
+import { toast } from "sonner"
 import { CopyIconButton } from "@/components/email/shared/copy-icon-button"
 import { CopyPill } from "@/components/email/shared/copy-pill"
 import { Button } from "@/components/ui/button"
@@ -8,9 +10,86 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import type { EmailRecord, HealthResponse, ReplayResult } from "@/lib/api/types"
 import { formatTimestamp, splitRawSections } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { Clock, Copy, Download, Repeat, TriangleAlert, User } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { toast } from "sonner"
+import { Clock, Code, Copy, Download, FileText, Monitor, Repeat, TriangleAlert, User } from "lucide-react"
+
+const DOUBLE_NEWLINE = /\r?\n\r?\n/
+
+function decodeQuotedPrintable(input: string) {
+  const normalized = input.replace(/=\r?\n/g, "")
+  const bytes: number[] = []
+  for (let i = 0; i < normalized.length; i += 1) {
+    const char = normalized[i]
+    if (char === "=") {
+      const hex = normalized.slice(i + 1, i + 3)
+      if (/^[0-9A-Fa-f]{2}$/.test(hex)) {
+        bytes.push(parseInt(hex, 16))
+        i += 2
+        continue
+      }
+    }
+    bytes.push(char.charCodeAt(0))
+  }
+  return new TextDecoder().decode(Uint8Array.from(bytes))
+}
+
+function decodeBase64(input: string) {
+  const normalized = input.replace(/\s+/g, "")
+  if (typeof window !== "undefined" && typeof window.atob === "function") {
+    try {
+      const binary = window.atob(normalized)
+      const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+      return new TextDecoder().decode(bytes)
+    } catch {
+      return ""
+    }
+  }
+  try {
+    return Buffer.from(normalized, "base64").toString("utf-8")
+  } catch {
+    return ""
+  }
+}
+
+function escapeBoundary(boundary: string) {
+  return boundary.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")
+}
+
+function extractHtmlFromRaw(raw: string) {
+  if (!raw) {
+    return undefined
+  }
+  const boundaryMatch = raw.match(/boundary="?([^"\n\r]+)"?/i)
+  const boundary = boundaryMatch?.[1]
+  const sections = boundary ? raw.split(new RegExp(`--${escapeBoundary(boundary)}`)) : [raw]
+  for (const section of sections) {
+    if (!/content-type:\s*text\/html/i.test(section)) {
+      continue
+    }
+    const [headersPart, ...bodyParts] = section.split(DOUBLE_NEWLINE)
+    if (!bodyParts.length) {
+      continue
+    }
+    const body = bodyParts.join("\n\n").trim()
+    if (!body) {
+      continue
+    }
+    const encodingMatch = headersPart.match(/content-transfer-encoding:\s*([^\s]+)/i)
+    const encoding = encodingMatch?.[1]?.toLowerCase()
+    if (encoding === "quoted-printable") {
+      return decodeQuotedPrintable(body)
+    }
+    if (encoding === "base64") {
+      return decodeBase64(body)
+    }
+    return body
+  }
+  const htmlIndex = raw.toLowerCase().indexOf("<html")
+  if (htmlIndex !== -1) {
+    const snippet = raw.slice(htmlIndex)
+    return decodeQuotedPrintable(snippet)
+  }
+  return undefined
+}
 
 type EmailDetailProps = {
   email: EmailRecord
@@ -24,8 +103,6 @@ type EmailDetailProps = {
   lastReplayResult: ReplayResult | null
 }
 
-type BodyView = "html" | "text" | "raw"
-
 export function EmailDetail({
   email,
   health,
@@ -37,8 +114,6 @@ export function EmailDetail({
   onDownload,
   lastReplayResult,
 }: EmailDetailProps) {
-  const [bodyView, setBodyView] = useState<BodyView>("html")
-
   const htmlBody = useMemo(() => {
     if (!email.parsed?.bodies) {
       return undefined
@@ -48,6 +123,15 @@ export function EmailDetail({
     )
   }, [email.parsed?.bodies])
 
+  const rawHtmlFallback = useMemo(() => {
+    if (htmlBody?.content) {
+      return undefined
+    }
+    return extractHtmlFromRaw(rawBody)
+  }, [htmlBody?.content, rawBody])
+
+  const htmlContent = htmlBody?.content ?? rawHtmlFallback
+
   const textBody = useMemo(() => {
     if (!email.parsed?.bodies) {
       return undefined
@@ -56,44 +140,6 @@ export function EmailDetail({
       (body) => body.content_type?.toLowerCase().includes("text/plain") && body.content && !body.error,
     )
   }, [email.parsed?.bodies])
-
-  const selectDefaultBodyView = useCallback(() => {
-    if (htmlBody) {
-      return "html" as const
-    }
-    if (textBody) {
-      return "text" as const
-    }
-    return "raw" as const
-  }, [htmlBody, textBody])
-
-  useEffect(() => {
-    setBodyView(selectDefaultBodyView())
-  }, [email.immutable.id, selectDefaultBodyView])
-
-  const bodyViewOptions = useMemo(
-    () => [
-      { id: "html" as const, label: "HTML", available: Boolean(htmlBody) },
-      { id: "text" as const, label: "Text", available: Boolean(textBody) },
-      { id: "raw" as const, label: "Raw", available: true },
-    ],
-    [htmlBody, textBody],
-  )
-
-  const viewerDescription = useMemo(() => {
-    switch (bodyView) {
-      case "html":
-        return "Rendered HTML body"
-      case "text":
-        return "Plain text fallback"
-      default:
-        return "Raw message payload"
-    }
-  }, [bodyView])
-
-  const handleBodyViewChange = useCallback((view: BodyView) => {
-    setBodyView(view)
-  }, [])
 
   const handleCopySubject = useCallback(async () => {
     const subject = email.immutable.headers?.subject
@@ -129,6 +175,12 @@ export function EmailDetail({
     )
     return match?.error
   }, [email.parsed?.bodies])
+
+  const htmlPreviewHint = htmlBody?.content
+    ? "Rendered body"
+    : rawHtmlFallback
+      ? "Extracted from raw payload"
+      : "HTML payload unavailable"
 
   return (
     <div className="space-y-6">
@@ -217,78 +269,86 @@ export function EmailDetail({
         </div>
       )}
 
-      <Card className="p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border/60 bg-background/70 p-1">
-            {bodyViewOptions.map((option) => {
-              const active = bodyView === option.id
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  disabled={!option.available && option.id !== "raw"}
-                  onClick={() => handleBodyViewChange(option.id)}
-                  className={cn(
-                    "rounded-full border border-transparent px-3 py-1 text-xs font-medium transition",
-                    active ? "bg-foreground/20 text-foreground border-2 border-foreground/80" : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {option.label}
-                </button>
-              )
-            })}
+      <Card className="overflow-hidden border border-border/70">
+        <div className="flex items-center justify-between border-b border-border/60 bg-background/70 px-4 py-2">
+          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-muted-foreground">
+            <Monitor className="h-3.5 w-3.5" />
+            <span>HTML preview</span>
           </div>
-          <span className="text-xs text-muted-foreground">{viewerDescription}</span>
+          <span className="text-[11px] text-muted-foreground">{htmlPreviewHint}</span>
         </div>
-        <div className="rounded-md border border-border/60 bg-muted/30 p-4 text-sm leading-6 text-foreground">
-          {bodyView === "html" ? (
-            htmlBody ? (
-              <div className="max-h-[70vh] overflow-auto rounded-lg border border-border/60 bg-card">
-                <iframe
-                  className="h-[70vh] w-full"
-                  srcDoc={htmlBody.content}
-                  sandbox="allow-same-origin"
-                  scrolling="auto"
-                  title="email-html-preview"
-                />
-              </div>
-            ) : htmlBodyError ? (
-              <div className="text-sm text-destructive">{htmlBodyError}</div>
+        <div className="bg-muted/30 p-4 text-sm leading-6 text-foreground">
+          {htmlContent ? (
+            <div className="max-h-[75vh] overflow-auto rounded-xl border border-border/60 bg-card shadow-inner">
+              <iframe
+                className="h-[75vh] w-full rounded-[inherit]"
+                srcDoc={htmlContent}
+                sandbox="allow-same-origin"
+                scrolling="auto"
+                title="email-html-preview"
+              />
+            </div>
+          ) : htmlBodyError ? (
+            <div className="text-sm text-destructive">{htmlBodyError}</div>
+          ) : (
+            <div className="text-sm text-muted-foreground">
+              No HTML body detected. Use the plain text or raw sections below.
+            </div>
+          )}
+        </div>
+      </Card>
+
+      {(textBody || textBodyError) && (
+        <details className="group rounded-lg border border-border/60 bg-background/70 p-3 text-sm">
+          <summary className="flex cursor-pointer items-center gap-2 text-muted-foreground">
+            <FileText className="h-4 w-4" />
+            Plain text body
+            <span className="ml-auto text-[10px] uppercase tracking-wide text-muted-foreground/70 group-open:text-foreground">
+              {textBody ? "Shown" : "Unavailable"}
+            </span>
+          </summary>
+          <div className="mt-3 rounded-md border border-border/60 bg-background/90 p-3">
+            {textBody ? (
+              <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm">{textBody.content}</pre>
             ) : (
-              <div className="text-sm text-muted-foreground">No HTML body detected.</div>
-            )
-          ) : bodyView === "text" ? (
-            textBody ? (
-              <div className="max-h-[70vh] overflow-auto rounded-lg border border-border/60 bg-background/70 p-4">
-                <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm">{textBody.content}</pre>
-              </div>
-            ) : textBodyError ? (
-              <div className="text-sm text-destructive">{textBodyError}</div>
-            ) : (
-              <div className="text-sm text-muted-foreground">No plain text body detected.</div>
-            )
-          ) : rawLoading ? (
+              <span className="text-sm text-destructive">{textBodyError ?? "No plain text body detected."}</span>
+            )}
+          </div>
+        </details>
+      )}
+
+      <Card className="overflow-hidden border border-border/70">
+        <div className="flex items-center justify-between border-b border-border/60 bg-background/70 px-4 py-2">
+          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-muted-foreground">
+            <Code className="h-3.5 w-3.5" />
+            <span>Raw message</span>
+          </div>
+          <CopyIconButton value={rawContent || rawBody} label="Copy raw message" />
+        </div>
+        <div className="bg-background/80 p-4 text-sm leading-6 text-foreground">
+          {rawLoading ? (
             <div className="text-sm text-muted-foreground">Loading raw message…</div>
           ) : rawError ? (
             <div className="text-sm text-destructive">Failed to load raw email: {rawError}</div>
           ) : (
-            <div className="max-h-[70vh] overflow-auto rounded-lg border border-border/60 bg-background/70 p-4">
+            <div className="max-h-[60vh] overflow-auto rounded-lg border border-border/60 bg-background/70 p-4">
               <pre className="whitespace-pre-wrap text-xs sm:text-sm font-mono text-foreground">
                 {rawContent || rawBody}
               </pre>
             </div>
           )}
         </div>
-        {rawHeaders && (
-          <details className="rounded-lg border border-border/60 bg-background/70 p-3 text-sm">
-            <summary className="cursor-pointer text-muted-foreground flex items-center gap-2">
-              Raw headers
-              <CopyIconButton value={rawHeaders} label="Copy raw headers" />
-            </summary>
-            <pre className="mt-2 whitespace-pre-wrap text-xs font-mono text-muted-foreground">{rawHeaders}</pre>
-          </details>
-        )}
       </Card>
+
+      {rawHeaders && (
+        <details className="rounded-lg border border-border/60 bg-background/70 p-3 text-sm">
+          <summary className="cursor-pointer text-muted-foreground flex items-center gap-2">
+            Raw headers
+            <CopyIconButton value={rawHeaders} label="Copy raw headers" />
+          </summary>
+          <pre className="mt-2 whitespace-pre-wrap text-xs font-mono text-muted-foreground">{rawHeaders}</pre>
+        </details>
+      )}
     </div>
   )
 }
