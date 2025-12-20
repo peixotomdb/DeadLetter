@@ -7,6 +7,6 @@
     "timeout_seconds": 30
   },
   "retention": {
-    "minutes": 30
+    "minutes": 2880
   }
 }

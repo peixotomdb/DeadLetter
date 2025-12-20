@@ -1,6 +1,6 @@
 "use client"
 
-import { type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type ComponentType, type ReactNode, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { formatDistanceToNow } from "date-fns"
 import { Card } from "@/components/ui/card"
@@ -83,9 +83,14 @@ export default function EmailClient() {
     count: 0,
   })
   const [cleanupLoading, setCleanupLoading] = useState(false)
+  const listViewportRef = useRef<HTMLDivElement>(null)
+  const [listViewportHeight, setListViewportHeight] = useState(0)
+  const [listScrollOffset, setListScrollOffset] = useState(0)
   const highlightTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const errorTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const { playTick, playPop, playThud } = useSound(soundEnabled)
+  const VIRTUAL_ROW_HEIGHT = 156
+  const VIRTUAL_OVERSCAN = 6
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -109,6 +114,19 @@ export default function EmailClient() {
       highlightTimers.current.forEach((timer) => clearTimeout(timer))
       errorTimers.current.forEach((timer) => clearTimeout(timer))
     }
+  }, [])
+
+  useEffect(() => {
+    const viewport = listViewportRef.current
+    if (!viewport || typeof ResizeObserver === "undefined") {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      setListViewportHeight(viewport.clientHeight)
+    })
+    setListViewportHeight(viewport.clientHeight)
+    observer.observe(viewport)
+    return () => observer.disconnect()
   }, [])
 
   const markHighlight = useCallback((id: string, duration = 4500) => {
@@ -184,6 +202,10 @@ export default function EmailClient() {
       }
       return { date: today, count: prev.count + 1 }
     })
+  }, [])
+
+  const handleListScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
+    setListScrollOffset(event.currentTarget.scrollTop)
   }, [])
 
   const retentionMinutesRaw =
@@ -408,6 +430,34 @@ export default function EmailClient() {
       return timeB - timeA
     })
   }, [emails, readIds, searchQuery, filterStatus, sortBy])
+
+  const virtualizedList = useMemo(() => {
+    const total = filteredEmails.length
+    if (total === 0) {
+      return { items: [] as EmailRecord[], paddingTop: 0, paddingBottom: 0 }
+    }
+    const viewportHeight = listViewportHeight || VIRTUAL_ROW_HEIGHT * 6
+    const startIndex = Math.max(0, Math.floor(listScrollOffset / VIRTUAL_ROW_HEIGHT) - VIRTUAL_OVERSCAN)
+    const visibleCount = Math.ceil(viewportHeight / VIRTUAL_ROW_HEIGHT) + VIRTUAL_OVERSCAN * 2
+    const endIndex = Math.min(total, startIndex + visibleCount)
+    return {
+      items: filteredEmails.slice(startIndex, endIndex),
+      paddingTop: startIndex * VIRTUAL_ROW_HEIGHT,
+      paddingBottom: Math.max(0, (total - endIndex) * VIRTUAL_ROW_HEIGHT),
+    }
+  }, [filteredEmails, listScrollOffset, listViewportHeight, VIRTUAL_OVERSCAN, VIRTUAL_ROW_HEIGHT])
+
+  useEffect(() => {
+    const totalHeight = filteredEmails.length * VIRTUAL_ROW_HEIGHT
+    const maxScroll = Math.max(0, totalHeight - listViewportHeight)
+    if (listScrollOffset > maxScroll) {
+      const nextOffset = Math.max(0, maxScroll)
+      setListScrollOffset(nextOffset)
+      if (listViewportRef.current) {
+        listViewportRef.current.scrollTop = nextOffset
+      }
+    }
+  }, [filteredEmails.length, listViewportHeight, listScrollOffset, VIRTUAL_ROW_HEIGHT])
 
   const todaySummary = useMemo(() => {
     const today = new Date()
@@ -739,25 +789,34 @@ export default function EmailClient() {
             </div>
           </div>
 
-          <ScrollArea className="flex-1 overflow-y-auto">
-            <div className="p-2">
-              {listError && (
-                <div className="text-sm text-destructive text-center py-2">Failed to load: {listError}</div>
-              )}
-              {inboxEmptyState && (
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {listError && (
+              <div className="text-sm text-destructive text-center py-2">Failed to load: {listError}</div>
+            )}
+            {inboxEmptyState ? (
+              <div className="p-2">
                 <EmptyState
                   compact
                   icon={<Inbox className="h-5 w-5 text-muted-foreground" />}
                   title={inboxEmptyState.title}
                   subtitle={inboxEmptyState.subtitle}
                 />
-              )}
-              {filteredEmails.map((email) => {
-                const emailId = email.immutable.id
-                const from = email.immutable.envelope.from || "unknown"
-                const subject = email.immutable.headers?.subject || "(no subject)"
-                const recipients = email.immutable.envelope.to || []
-                const isSelected = selectedEmail?.immutable.id === emailId
+              </div>
+            ) : (
+              <div ref={listViewportRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto">
+                <div
+                  className="p-2"
+                  style={{
+                    paddingTop: virtualizedList.paddingTop,
+                    paddingBottom: virtualizedList.paddingBottom,
+                  }}
+                >
+                  {virtualizedList.items.map((email) => {
+                    const emailId = email.immutable.id
+                    const from = email.immutable.envelope.from || "unknown"
+                    const subject = email.immutable.headers?.subject || "(no subject)"
+                    const recipients = email.immutable.envelope.to || []
+                    const isSelected = selectedEmail?.immutable.id === emailId
                 const isRead = readIds.has(emailId)
                 const repeated = email.derived.repeated
                 const isFresh = highlightedIds.has(emailId)
@@ -816,9 +875,11 @@ export default function EmailClient() {
                     </div>
                   </button>
                 )
-              })}
-            </div>
-          </ScrollArea>
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="flex-1 flex flex-col">
