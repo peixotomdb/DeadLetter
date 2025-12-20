@@ -26,6 +26,7 @@ type Server struct {
 	DataDir       string
 	SMTPAddr      string
 	StartedAt     time.Time
+	UIRoot        string
 }
 
 // Options drives the HTTP API server configuration.
@@ -43,6 +44,7 @@ type Options struct {
 	DataDir       string
 	SMTPAddr      string
 	StartedAt     time.Time
+	UIRoot        string
 }
 
 // NewServer configures a new HTTP API server backed by the storage layer.
@@ -70,6 +72,7 @@ func NewServer(opts Options) *Server {
 		DataDir:       opts.DataDir,
 		SMTPAddr:      opts.SMTPAddr,
 		StartedAt:     opts.StartedAt,
+		UIRoot:        opts.UIRoot,
 	}
 }
 
