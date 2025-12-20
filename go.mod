@@ -1,6 +1,8 @@
 module github.com/peixotomdb/deadletter
 
-go 1.23
+go 1.23.0
+
+toolchain go1.24.11
 
 require (
 	github.com/gin-contrib/cors v1.7.4
