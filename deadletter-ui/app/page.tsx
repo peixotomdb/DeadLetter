@@ -16,12 +16,13 @@ import {
 } from "@/components/ui/command"
 import {
   API_BASE_URL,
-  fetchEmailMetadata,
   fetchEmailRaw,
   fetchEmails,
   fetchHealth,
   replayEmail,
   runRetentionCleanup,
+  deleteAllEmails,
+  type CleanupScope,
 } from "@/lib/api/client"
 import { useSound } from "@/hooks/use-sound"
 import type { EmailRecord, HealthResponse, ReplayResult, ServerEvent } from "@/lib/api/types"
@@ -321,17 +322,22 @@ export default function EmailClient() {
         case "retention.cleanup": {
           const deleted = typeof payload.deleted === "number" ? payload.deleted : 0
           const freed = typeof payload.freed_bytes === "number" ? payload.freed_bytes : 0
+          const scope =
+            typeof payload.scope === "string" && payload.scope.toLowerCase() === "all" ? "all" : "retention"
           const retentionMinutesEvent =
             typeof payload.retention_minutes === "number" ? payload.retention_minutes : undefined
           const policyLabel = formatRetention(retentionMinutesEvent ?? retentionMinutes)
-          const message = deleted
-            ? `Cleanup removed ${deleted} emails (${formatBytes(freed)} freed)`
-            : "Cleanup finished — nothing to delete"
-          setLastEventDescription(`${message} · policy ${policyLabel}`)
+          const baseMessage = deleted
+            ? `${scope === "all" ? "Full purge" : "Cleanup"} removed ${deleted} emails (${formatBytes(freed)} freed)`
+            : scope === "all"
+              ? "Full purge finished — inbox already empty"
+              : "Cleanup finished — nothing to delete"
+          const description = scope === "all" ? baseMessage : `${baseMessage} · policy ${policyLabel}`
+          setLastEventDescription(description)
           if (deleted || freed) {
-            toast.success(`${message} (policy ${policyLabel})`)
+            toast.success(scope === "all" ? baseMessage : `${baseMessage} (policy ${policyLabel})`)
           } else {
-            toast.message(`${message} (policy ${policyLabel})`)
+            toast.message(scope === "all" ? baseMessage : `${baseMessage} (policy ${policyLabel})`)
           }
           playPop()
           break
@@ -476,30 +482,36 @@ export default function EmailClient() {
     [rawBody, selectedEmail],
   )
 
-  const handleRunCleanup = useCallback(async () => {
-    if (typeof window !== "undefined") {
-      const confirmed = window.confirm(
-        `Tens a certeza? Isto vai apagar emails guardados para ${retentionText}.`,
-      )
-      if (!confirmed) {
-        return
+  const handleRunCleanup = useCallback(
+    async (scope: CleanupScope = "retention") => {
+      setCleanupLoading(true)
+      try {
+        const summary = scope === "all" ? await deleteAllEmails() : await runRetentionCleanup()
+        const freedLabel = formatBytes(summary.freed_bytes)
+        if (summary.count) {
+          if (scope === "all") {
+            toast.success(`Full purge removed ${summary.count} emails (${freedLabel} freed)`)
+          } else {
+            toast.success(
+              `Cleanup removed ${summary.count} emails (${freedLabel} freed · policy ${retentionText})`,
+            )
+          }
+        } else {
+          const idleMessage =
+            scope === "all"
+              ? "Full purge finished — inbox already empty"
+              : `Cleanup completed — nothing to remove (policy ${retentionText})`
+          toast.message(idleMessage)
+        }
+        await Promise.all([loadEmails(), refreshHealth()])
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Cleanup failed")
+      } finally {
+        setCleanupLoading(false)
       }
-    }
-    setCleanupLoading(true)
-    try {
-      const summary = await runRetentionCleanup()
-      if (summary.count) {
-        toast.success(`Cleanup removed ${summary.count} emails (${formatBytes(summary.freed_bytes)} freed)`)
-      } else {
-        toast.message("Cleanup completed — nothing to remove")
-      }
-      await Promise.all([loadEmails(), refreshHealth()])
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Cleanup failed")
-    } finally {
-      setCleanupLoading(false)
-    }
-  }, [loadEmails, refreshHealth, retentionText])
+    },
+    [loadEmails, refreshHealth, retentionText],
+  )
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -635,7 +647,9 @@ export default function EmailClient() {
         listLoading={listLoading}
         soundEnabled={soundEnabled}
         onToggleSound={() => setSoundEnabled((prev) => !prev)}
-        onRunCleanup={handleRunCleanup}
+        onRunCleanup={(scope) => {
+          void handleRunCleanup(scope)
+        }}
         onRefresh={loadEmails}
         onOpenSettings={() => {
           setSettingsOpen(true)

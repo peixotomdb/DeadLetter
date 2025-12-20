@@ -1,13 +1,14 @@
 "use client"
 
-import type { ReactNode } from "react"
-import { Brush, RefreshCcw, Settings, Sparkles, Volume2, VolumeX } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import { Trash2, RefreshCcw, Settings, Sparkles, Volume2, VolumeX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { SummaryCard } from "@/components/email/summary-card"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { cn } from "@/lib/utils"
 import { Server, Inbox, Activity, Radio, Repeat } from "lucide-react"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
 export type HeaderSummary = {
   smtpStatus: string
@@ -24,13 +25,15 @@ export type HeaderSummary = {
   retentionText: string
 }
 
+type CleanupScopeOption = "retention" | "all"
+
 type EmailAppHeaderProps = {
   summary: HeaderSummary
   cleanupLoading: boolean
   listLoading: boolean
   soundEnabled: boolean
   onToggleSound: () => void
-  onRunCleanup: () => void
+  onRunCleanup: (scope: CleanupScopeOption) => void
   onRefresh: () => void
   onOpenSettings: () => void
   lastEvent: string
@@ -47,6 +50,13 @@ export function EmailAppHeader({
   onOpenSettings,
   lastEvent,
 }: EmailAppHeaderProps) {
+  const [cleanupOpen, setCleanupOpen] = useState(false)
+
+  const triggerCleanup = (scope: CleanupScopeOption) => {
+    onRunCleanup(scope)
+    setCleanupOpen(false)
+  }
+
   return (
     <header className="border-b border-border bg-background/95 backdrop-blur">
       <div className="px-6 py-4 space-y-4">
@@ -70,10 +80,48 @@ export function EmailAppHeader({
                 <span className="uppercase tracking-wide">Last event</span>
                 <span className="truncate text-foreground max-w-xs">{lastEvent}</span>
               </div>
-              <Button variant="outline" size="sm" onClick={onRunCleanup} disabled={cleanupLoading}>
-                <Brush className="h-4 w-4 mr-2" />
-                {cleanupLoading ? "Cleaning…" : "Run cleanup"}
-              </Button>
+              <Popover open={cleanupOpen} onOpenChange={(open) => !cleanupLoading && setCleanupOpen(open)}>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={cleanupLoading}>
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    {cleanupLoading ? "Deleting..." : "Delete"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-72 space-y-3 border border-border/60 bg-background/95 shadow-lg">
+                  <div className="space-y-1 border-foreground">
+                    <p className="text-sm font-semibold text-foreground">Manual cleanup</p>
+                    <p className="text-xs text-muted-foreground">Choose what you want to delete.</p>
+                  </div>
+                  <div className="rounded-lg border border-foreground/30 bg-background/90 p-3 space-y-2">
+                    <p className="text-xs font-semibold text-foreground">Retention only ({summary.retentionText})</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Deletes only messages older than {summary.retentionText}.
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={cleanupLoading}
+                      onClick={() => triggerCleanup("retention")}
+                    >
+                      Cleanup expired
+                    </Button>
+                  </div>
+                  <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 space-y-2">
+                    <p className="text-xs font-semibold text-destructive">Delete everything</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Full purge — wipes every stored email and frees disk space.
+                    </p>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={cleanupLoading}
+                      onClick={() => triggerCleanup("all")}
+                    >
+                      Delete all
+                    </Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
               <Button variant="outline" size="sm" onClick={onRefresh} disabled={listLoading}>
                 <RefreshCcw className="h-4 w-4 mr-2" />
                 Refresh

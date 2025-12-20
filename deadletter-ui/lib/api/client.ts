@@ -1,15 +1,15 @@
 import type {
-	EmailListResponse,
-	EmailRecord,
-	EmailResponse,
-	HealthResponse,
-	ReplayConfig,
-	ReplayConfigResponse,
-	ReplayResponse,
-	RetentionConfig,
-	RetentionConfigResponse,
-	CleanupSummary,
-	CleanupResponse,
+  CleanupResponse,
+  CleanupSummary,
+  EmailListResponse,
+  EmailRecord,
+  EmailResponse,
+  HealthResponse,
+  ReplayConfig,
+  ReplayConfigResponse,
+  ReplayResponse,
+  RetentionConfig,
+  RetentionConfigResponse,
 } from "./types"
 
 export const DEFAULT_API_BASE_URL = "http://localhost:8025"
@@ -89,8 +89,17 @@ export async function updateRetentionConfig(config: Partial<RetentionConfig>): P
   return data.config
 }
 
+export type CleanupScope = "retention" | "all"
+
 export async function runRetentionCleanup(): Promise<CleanupSummary> {
   const data = await requestJSON<CleanupResponse>("/retention/cleanup", {
+    method: "POST",
+  })
+  return data.summary
+}
+
+export async function deleteAllEmails(): Promise<CleanupSummary> {
+  const data = await requestJSON<CleanupResponse>("/retention/cleanup/all", {
     method: "POST",
   })
   return data.summary
