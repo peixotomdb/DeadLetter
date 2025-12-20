@@ -6,6 +6,10 @@ import type {
 	ReplayConfig,
 	ReplayConfigResponse,
 	ReplayResponse,
+	RetentionConfig,
+	RetentionConfigResponse,
+	CleanupSummary,
+	CleanupResponse,
 } from "./types"
 
 export const DEFAULT_API_BASE_URL = "http://localhost:8025"
@@ -74,4 +78,20 @@ export async function replayEmail(id: string) {
     body: JSON.stringify({ id }),
   })
   return data.result
+}
+
+export async function updateRetentionConfig(config: Partial<RetentionConfig>): Promise<RetentionConfig> {
+  const data = await requestJSON<RetentionConfigResponse>("/config/retention", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(config),
+  })
+  return data.config
+}
+
+export async function runRetentionCleanup(): Promise<CleanupSummary> {
+  const data = await requestJSON<CleanupResponse>("/retention/cleanup", {
+    method: "POST",
+  })
+  return data.summary
 }

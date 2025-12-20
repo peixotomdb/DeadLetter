@@ -109,6 +109,42 @@ func (idx *Index) DerivedInfoFor(id string) DerivedInfo {
 	return idx.derived[id]
 }
 
+// Remove deletes emails from the index by ID.
+func (idx *Index) Remove(ids []string) {
+	if idx == nil || len(ids) == 0 {
+		return
+	}
+	idx.mu.Lock()
+	defer idx.mu.Unlock()
+	set := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			set[id] = struct{}{}
+		}
+	}
+	var ordered []*Email
+	totalBytes := 0
+	for _, email := range idx.ordered {
+		if _, ok := set[email.Immutable.ID]; ok {
+			delete(idx.emails, email.Immutable.ID)
+			continue
+		}
+		ordered = append(ordered, email)
+		totalBytes += email.Immutable.SizeBytes
+	}
+	idx.ordered = ordered
+	idx.metrics.TotalEmails = len(ordered)
+	idx.metrics.TotalBytes = totalBytes
+	idx.metrics.LastIDs = nil
+	for _, email := range ordered {
+		idx.metrics.LastIDs = append(idx.metrics.LastIDs, email.Immutable.ID)
+		if len(idx.metrics.LastIDs) >= 20 {
+			break
+		}
+	}
+	idx.recomputeDerivedLocked()
+}
+
 // TimelineEvents produces textual observations about recent activity.
 func (idx *Index) TimelineEvents() []string {
 	idx.mu.RLock()

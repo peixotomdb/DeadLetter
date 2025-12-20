@@ -18,6 +18,7 @@ type healthResponse struct {
 	HTTP          componentStatus  `json:"http"`
 	Storage       storageStatus    `json:"storage"`
 	Replay        replayHealthInfo `json:"replay"`
+	Retention     retentionInfo    `json:"retention"`
 }
 
 type componentStatus struct {
@@ -31,6 +32,10 @@ type storageStatus struct {
 
 type replayHealthInfo struct {
 	Config config.ReplayConfig `json:"config"`
+}
+
+type retentionInfo struct {
+	Config config.RetentionConfig `json:"config"`
 }
 
 func (s *Server) handleHealth(c *gin.Context) {
@@ -61,8 +66,10 @@ func (s *Server) handleHealth(c *gin.Context) {
 
 	if s.ConfigStore != nil {
 		resp.Replay.Config = s.ConfigStore.Replay()
+		resp.Retention.Config = s.ConfigStore.Retention()
 	} else {
 		resp.Replay.Config = config.DefaultReplayConfig()
+		resp.Retention.Config = config.DefaultRetentionConfig()
 	}
 
 	c.JSON(http.StatusOK, resp)

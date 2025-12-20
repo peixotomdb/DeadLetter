@@ -70,3 +70,46 @@ func (s *Server) handleUpdateReplayConfig(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"config": updated})
 }
+
+type retentionConfigRequest struct {
+	Minutes *int `json:"minutes"`
+	Days    *int `json:"days"`
+}
+
+func (s *Server) handleGetRetentionConfig(c *gin.Context) {
+	if s.ConfigStore == nil {
+		c.JSON(http.StatusOK, gin.H{"config": config.DefaultRetentionConfig()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"config": s.ConfigStore.Retention()})
+}
+
+func (s *Server) handleUpdateRetentionConfig(c *gin.Context) {
+	if s.ConfigStore == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "config store unavailable"})
+		return
+	}
+	var payload retentionConfigRequest
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return
+	}
+	var minutes int
+	if payload.Minutes != nil {
+		minutes = *payload.Minutes
+	}
+	if minutes <= 0 && payload.Days != nil {
+		minutes = *payload.Days * 24 * 60
+	}
+	if minutes <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "minutes or days must be provided"})
+		return
+	}
+	cfg := config.RetentionConfig{Minutes: minutes}
+	updated, err := s.ConfigStore.UpdateRetention(cfg)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"config": updated})
+}

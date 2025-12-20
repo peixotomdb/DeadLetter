@@ -37,6 +37,11 @@ export interface ReplayConfig {
   timeout_seconds: number
 }
 
+export interface RetentionConfig {
+  minutes: number
+  days?: number
+}
+
 export interface HealthResponse {
   version: string
   uptime_seconds: number
@@ -50,6 +55,7 @@ export interface HealthResponse {
   http: { addr: string; status: string }
   storage: { data_dir: string }
   replay: { config: ReplayConfig }
+  retention: { config: RetentionConfig }
 }
 
 export interface ReplayResult {
@@ -74,4 +80,18 @@ export interface ServerEvent {
   type: string
   timestamp: string
   payload?: Record<string, unknown>
+}
+
+export interface RetentionConfigResponse {
+  config: RetentionConfig
+}
+
+export interface CleanupSummary {
+  deleted_ids: string[]
+  count: number
+  freed_bytes: number
+}
+
+export interface CleanupResponse {
+  summary: CleanupSummary
 }

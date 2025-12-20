@@ -50,6 +50,13 @@ type EmailState struct {
 	Flags        []string  `json:"flags"`
 }
 
+// CleanupSummary describes the result of a retention cleanup.
+type CleanupSummary struct {
+	DeletedIDs []string `json:"deleted_ids"`
+	Count      int      `json:"count"`
+	FreedBytes int64    `json:"freed_bytes"`
+}
+
 // Saver persists emails to the filesystem.
 type Saver struct {
 	Root string
@@ -253,6 +260,57 @@ func parseHeaders(raw []byte) (map[string]string, EnvelopeMetadata) {
 	}
 
 	return normalized, env
+}
+
+// CleanupOlderThan removes emails captured before the cutoff.
+func (s *Saver) CleanupOlderThan(cutoff time.Time) (*CleanupSummary, error) {
+	summary := &CleanupSummary{
+		DeletedIDs: []string{},
+	}
+	root := s.rootDir()
+
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || filepath.Ext(path) != ".json" {
+			return nil
+		}
+
+		email, loadErr := s.loadEmail(path)
+		if loadErr != nil {
+			return loadErr
+		}
+		if !email.Immutable.ReceivedAt.Before(cutoff) {
+			return nil
+		}
+
+		var stateSize int64
+		if info, statErr := os.Stat(email.Immutable.Paths.StatePath); statErr == nil {
+			stateSize = info.Size()
+		}
+		rawSize := int64(email.Immutable.SizeBytes)
+		if info, statErr := os.Stat(email.Immutable.Paths.RawPath); statErr == nil {
+			rawSize = info.Size()
+		}
+
+		if err := os.Remove(email.Immutable.Paths.StatePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove state file: %w", err)
+		}
+		if err := os.Remove(email.Immutable.Paths.RawPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove raw file: %w", err)
+		}
+		summary.Count++
+		summary.DeletedIDs = append(summary.DeletedIDs, email.Immutable.ID)
+		summary.FreedBytes += rawSize + stateSize
+		return nil
+	})
+
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+
+	return summary, nil
 }
 
 func splitAddresses(value string) []string {

@@ -40,9 +40,12 @@ func (s *Server) buildRouter() *gin.Engine {
 	{
 		config.GET("/replay", s.handleGetReplayConfig)
 		config.PUT("/replay", s.handleUpdateReplayConfig)
+		config.GET("/retention", s.handleGetRetentionConfig)
+		config.PUT("/retention", s.handleUpdateRetentionConfig)
 	}
 
 	router.POST("/replay", s.handleReplay)
+	router.POST("/retention/cleanup", s.handleRunCleanup)
 
 	return router
 }

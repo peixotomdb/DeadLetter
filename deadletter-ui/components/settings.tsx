@@ -8,12 +8,19 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Card } from "@/components/ui/card"
 import { Switch } from "@/components/ui/switch"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { Info, Mail, Database, Globe, RefreshCw } from "lucide-react"
+import { Info, Mail, Database, Globe, RefreshCw, Timer, Brush } from "lucide-react"
 import { toast } from "sonner"
 
 import type { HealthResponse, ReplayConfig } from "@/lib/api/types"
-import { updateReplayConfig } from "@/lib/api/client"
+import { runRetentionCleanup, updateReplayConfig, updateRetentionConfig } from "@/lib/api/client"
 
 const emptyReplay: ReplayConfig = {
   enabled: false,
@@ -23,7 +30,14 @@ const emptyReplay: ReplayConfig = {
   timeout_seconds: 30,
 }
 
-type Section = "general" | "smtp" | "storage" | "api" | "replay"
+type Section = "general" | "smtp" | "storage" | "api" | "replay" | "retention"
+type RetentionUnit = "minutes" | "hours" | "days"
+
+const retentionUnitMultipliers: Record<RetentionUnit, number> = {
+  minutes: 1,
+  hours: 60,
+  days: 1440,
+}
 
 type Props = {
   open: boolean
@@ -49,15 +63,24 @@ export function SettingsDialog({
   const [activeSection, setActiveSection] = useState<Section>("general")
   const [draftReplay, setDraftReplay] = useState<ReplayConfig>(emptyReplay)
   const [savingReplay, setSavingReplay] = useState(false)
+  const [draftRetentionMinutes, setDraftRetentionMinutes] = useState(3 * 24 * 60)
+  const [retentionUnit, setRetentionUnit] = useState<RetentionUnit>("days")
+  const [savingRetention, setSavingRetention] = useState(false)
+  const [cleanupRunning, setCleanupRunning] = useState(false)
 
   const replayConfig = health?.replay.config ?? emptyReplay
+  const retentionConfig = health?.retention?.config ?? { minutes: 3 * 24 * 60 }
+  const effectiveRetentionMinutes =
+    retentionConfig.minutes ?? (retentionConfig.days ? retentionConfig.days * 24 * 60 : 3 * 24 * 60)
   const version = health?.version ?? "unknown"
 
   useEffect(() => {
     if (open) {
       setDraftReplay(replayConfig)
+      setDraftRetentionMinutes(effectiveRetentionMinutes)
+      setRetentionUnit(pickRetentionUnit(effectiveRetentionMinutes))
     }
-  }, [open, replayConfig])
+  }, [effectiveRetentionMinutes, open, replayConfig])
 
   const sections = useMemo(
     () => [
@@ -66,9 +89,12 @@ export function SettingsDialog({
       { id: "storage" as Section, label: "Storage", icon: Database },
       { id: "api" as Section, label: "API", icon: Globe },
       { id: "replay" as Section, label: "Replay", icon: RefreshCw, important: true },
+      { id: "retention" as Section, label: "Retention", icon: Timer },
     ],
     [],
   )
+  const retentionMultiplier = retentionUnitMultipliers[retentionUnit]
+  const retentionInputValue = Math.max(1, Math.round(draftRetentionMinutes / retentionMultiplier))
 
   const handleReplaySave = async () => {
     setSavingReplay(true)
@@ -80,6 +106,36 @@ export function SettingsDialog({
       toast.error(error instanceof Error ? error.message : "Failed to save replay settings")
     } finally {
       setSavingReplay(false)
+    }
+  }
+
+  const handleRetentionSave = async () => {
+    setSavingRetention(true)
+    try {
+      await updateRetentionConfig({ minutes: draftRetentionMinutes })
+      toast.success(`Retention updated — keeping emails for ${formatRetentionDuration(draftRetentionMinutes)}`)
+      onRefreshHealth()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save retention")
+    } finally {
+      setSavingRetention(false)
+    }
+  }
+
+  const handleRunCleanup = async () => {
+    setCleanupRunning(true)
+    try {
+      const summary = await runRetentionCleanup()
+      toast.success(
+        summary.count
+          ? `Cleanup removed ${summary.count} emails (${formatBytes(summary.freed_bytes)} freed)`
+          : "Cleanup completed — nothing to delete",
+      )
+      onRefreshHealth()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Cleanup failed")
+    } finally {
+      setCleanupRunning(false)
     }
   }
 
@@ -219,6 +275,62 @@ export function SettingsDialog({
                   </Button>
                 </Card>
               )}
+
+              {activeSection === "retention" && (
+                <Card className="p-4 space-y-4">
+                  <div>
+                    <h2 className="text-xl font-semibold flex items-center gap-2">Retention</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Keep emails for a fixed amount of time. Cleanup deletes messages older than this window.
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between border rounded-md p-3">
+                    <div>
+                      <p className="text-sm font-medium">Keep emails for</p>
+                      <p className="text-xs text-muted-foreground">
+                        Current: {formatRetentionDuration(effectiveRetentionMinutes)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min={1}
+                        value={retentionInputValue}
+                        onChange={(e) => {
+                          const value = Number(e.target.value)
+                          if (Number.isNaN(value)) {
+                            return
+                          }
+                          setDraftRetentionMinutes(Math.max(1, Math.round(value * retentionMultiplier)))
+                        }}
+                        className="w-24 text-center"
+                      />
+                      <Select value={retentionUnit} onValueChange={(val) => setRetentionUnit(val as RetentionUnit)}>
+                        <SelectTrigger className="w-28 text-left text-xs capitalize">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="minutes">minutes</SelectItem>
+                          <SelectItem value="hours">hours</SelectItem>
+                          <SelectItem value="days">days</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button onClick={handleRetentionSave} disabled={savingRetention}>
+                      {savingRetention ? "Saving…" : "Save policy"}
+                    </Button>
+                    <Button variant="outline" onClick={handleRunCleanup} disabled={cleanupRunning}>
+                      <Brush className="h-4 w-4 mr-2" />
+                      {cleanupRunning ? "Cleaning…" : "Run cleanup"}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Cleanup removes both raw `.eml` and metadata files, freeing space immediately.
+                  </p>
+                </Card>
+              )}
             </div>
           </ScrollArea>
         </div>
@@ -234,4 +346,51 @@ function InfoField({ label, value, mono }: { label: string; value: string; mono?
       <div className={cn("text-sm", mono && "font-mono")}>{value}</div>
     </div>
   )
+}
+
+function formatBytes(bytes: number) {
+  if (!bytes) {
+    return "0 KB"
+  }
+  const kb = bytes / 1024
+  if (kb < 1024) {
+    return `${kb.toFixed(1)} KB`
+  }
+  const mb = kb / 1024
+  if (mb < 1024) {
+    return `${mb.toFixed(1)} MB`
+  }
+  const gb = mb / 1024
+  return `${gb.toFixed(1)} GB`
+}
+
+function formatRetentionDuration(minutes: number) {
+  if (!minutes || minutes <= 0) {
+    return "unknown"
+  }
+  if (minutes >= 1440) {
+    const days = minutes / 1440
+    const label = days === 1 ? "day" : "days"
+    return Number.isInteger(days) ? `${days} ${label}` : `${days.toFixed(1)} ${label}`
+  }
+  if (minutes >= 60) {
+    const hours = minutes / 60
+    const label = hours === 1 ? "hour" : "hours"
+    return Number.isInteger(hours) ? `${hours} ${label}` : `${hours.toFixed(1)} ${label}`
+  }
+  const label = minutes === 1 ? "minute" : "minutes"
+  return `${minutes} ${label}`
+}
+
+function pickRetentionUnit(minutes: number): RetentionUnit {
+  if (minutes <= 0) {
+    return "days"
+  }
+  if (minutes%1440 === 0) {
+    return "days"
+  }
+  if (minutes%60 === 0) {
+    return "hours"
+  }
+  return "minutes"
 }

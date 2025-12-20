@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"log"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"github.com/peixotomdb/deadletter/internal/events"
 	"github.com/peixotomdb/deadletter/internal/httpapi"
 	"github.com/peixotomdb/deadletter/internal/replay"
+	"github.com/peixotomdb/deadletter/internal/retention"
 	"github.com/peixotomdb/deadletter/internal/smtp"
 	"github.com/peixotomdb/deadletter/internal/storage"
 )
@@ -40,6 +42,17 @@ func main() {
 
 	bus := events.NewBus()
 	replaySvc := replay.NewService(saver, index, cfgStore, logger, bus)
+	retentionManager := retention.NewManager(retention.Options{
+		Saver:  saver,
+		Index:  index,
+		Config: cfgStore,
+		Events: bus,
+		Logger: logger,
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	retentionManager.Start(ctx, time.Hour)
 
 	smtpServer := smtp.NewServer(*addr, logger, saver, index, bus)
 	apiServer := httpapi.NewServer(httpapi.Options{
@@ -51,6 +64,7 @@ func main() {
 		Origins:       parseOrigins(*httpAllowOrigins),
 		ConfigStore:   cfgStore,
 		ReplayService: replaySvc,
+		Retention:     retentionManager,
 		Version:       version,
 		DataDir:       saver.Root,
 		SMTPAddr:      *addr,

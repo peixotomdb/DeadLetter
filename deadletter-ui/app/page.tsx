@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   Activity,
+  Brush,
   Clock,
   Command as CommandIcon,
   Copy,
@@ -31,6 +32,7 @@ import {
   Settings,
   SortAsc,
   Sparkles,
+  Timer,
   TriangleAlert,
   User,
   Volume2,
@@ -48,7 +50,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command"
-import { API_BASE_URL, fetchEmailRaw, fetchEmails, fetchHealth, replayEmail } from "@/lib/api/client"
+import { API_BASE_URL, fetchEmailRaw, fetchEmails, fetchHealth, replayEmail, runRetentionCleanup } from "@/lib/api/client"
 import { useSound } from "@/hooks/use-sound"
 import type { EmailRecord, HealthResponse, ReplayResult, ServerEvent } from "@/lib/api/types"
 
@@ -80,6 +82,7 @@ export default function EmailClient() {
     date: new Date().toDateString(),
     count: 0,
   })
+  const [cleanupLoading, setCleanupLoading] = useState(false)
   const highlightTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const errorTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const { playTick, playPop, playThud } = useSound(soundEnabled)
@@ -183,6 +186,12 @@ export default function EmailClient() {
     })
   }, [])
 
+  const retentionMinutesRaw =
+    health?.retention?.config?.minutes ??
+    (health?.retention?.config?.days ? health.retention.config.days * 24 * 60 : undefined)
+  const retentionMinutes = retentionMinutesRaw && retentionMinutesRaw > 0 ? retentionMinutesRaw : 3 * 24 * 60
+  const retentionText = formatRetention(retentionMinutes)
+
   const refreshHealth = useCallback(async () => {
     try {
       const data = await fetchHealth()
@@ -270,12 +279,30 @@ export default function EmailClient() {
           playThud()
           break
         }
+        case "retention.cleanup": {
+          const deleted = typeof payload.deleted === "number" ? payload.deleted : 0
+          const freed = typeof payload.freed_bytes === "number" ? payload.freed_bytes : 0
+          const retentionMinutesEvent =
+            typeof payload.retention_minutes === "number" ? payload.retention_minutes : undefined
+          const policyLabel = formatRetention(retentionMinutesEvent ?? retentionMinutes)
+          const message = deleted
+            ? `Cleanup removed ${deleted} emails (${formatBytes(freed)} freed)`
+            : "Cleanup finished — nothing to delete"
+          setLastEventDescription(`${message} · policy ${policyLabel}`)
+          if (deleted || freed) {
+            toast.success(`${message} (policy ${policyLabel})`)
+          } else {
+            toast.message(`${message} (policy ${policyLabel})`)
+          }
+          playPop()
+          break
+        }
         default: {
           setLastEventDescription(evt.type)
         }
       }
     },
-    [bumpReplayFailures, flagReplayError, markHighlight, playPop, playThud, playTick, setReplayActivity],
+    [bumpReplayFailures, flagReplayError, markHighlight, playPop, playThud, playTick, retentionMinutes, setReplayActivity],
   )
 
   useEffect(() => {
@@ -533,6 +560,23 @@ export default function EmailClient() {
     [rawBody, selectedEmail],
   )
 
+  const handleRunCleanup = useCallback(async () => {
+    setCleanupLoading(true)
+    try {
+      const summary = await runRetentionCleanup()
+      if (summary.count) {
+        toast.success(`Cleanup removed ${summary.count} emails (${formatBytes(summary.freed_bytes)} freed)`)
+      } else {
+        toast.message("Cleanup completed — nothing to remove")
+      }
+      await Promise.all([loadEmails(), refreshHealth()])
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Cleanup failed")
+    } finally {
+      setCleanupLoading(false)
+    }
+  }, [loadEmails, refreshHealth])
+
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
@@ -601,6 +645,14 @@ export default function EmailClient() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <div className="hidden sm:flex flex-col text-right text-[11px] leading-tight mr-2">
+            <span className="text-muted-foreground">Keeping emails for</span>
+            <span className="text-foreground font-semibold">{retentionText}</span>
+          </div>
+          <Button variant="outline" size="sm" onClick={handleRunCleanup} disabled={cleanupLoading}>
+            <Brush className="h-4 w-4 mr-2" />
+            {cleanupLoading ? "Cleaning…" : "Run cleanup"}
+          </Button>
           <Button variant="outline" size="sm" onClick={loadEmails} disabled={listLoading}>
             <RefreshCcw className="h-4 w-4 mr-2" />
             Refresh
@@ -626,6 +678,10 @@ export default function EmailClient() {
         sseStatus={sseStatus}
         emailsToday={emailsToday}
         lastEvent={lastEventDescription}
+        retentionMinutes={retentionMinutes}
+        lastEmailAgo={lastEmailAgo}
+        biggestEmail={biggestEmailToday}
+        replayFailures={replayFailureStats.count}
       />
 
       <div className="flex flex-1 overflow-hidden">
@@ -846,15 +902,6 @@ export default function EmailClient() {
                     {replayLoading && (
                       <div className="mt-3 text-xs text-muted-foreground">Replaying…</div>
                     )}
-                    <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
-                      <StatPill label="Last email" value={lastEmailAgo} />
-                      <StatPill label="Biggest today" value={biggestEmailToday} />
-                      <StatPill
-                        label="Replay fails"
-                        value={replayFailureStats.count.toString()}
-                        tone={replayFailureStats.count ? "warn" : "muted"}
-                      />
-                    </div>
                   </div>
                 </div>
               </div>
@@ -933,6 +980,17 @@ export default function EmailClient() {
               Replay selected
               <CommandShortcut>⇧R</CommandShortcut>
             </CommandItem>
+            <CommandItem
+              value="cleanup"
+              onSelect={() => {
+                void handleRunCleanup()
+                setCommandOpen(false)
+              }}
+            >
+              <Brush className="mr-2 h-4 w-4" />
+              Run cleanup
+              <CommandShortcut>⇧C</CommandShortcut>
+            </CommandItem>
           </CommandGroup>
           <CommandGroup heading="Export">
             <CommandItem
@@ -1001,13 +1059,29 @@ type LiveStatusBarProps = {
   sseStatus: "connecting" | "connected" | "reconnecting" | "offline"
   emailsToday: number
   lastEvent: string
+  retentionMinutes: number
+  lastEmailAgo: string
+  biggestEmail: string
+  replayFailures: number
 }
 
-function LiveStatusBar({ smtpAddr, smtpStatus, sseStatus, emailsToday, lastEvent }: LiveStatusBarProps) {
+function LiveStatusBar({
+  smtpAddr,
+  smtpStatus,
+  sseStatus,
+  emailsToday,
+  lastEvent,
+  retentionMinutes,
+  lastEmailAgo,
+  biggestEmail,
+  replayFailures,
+}: LiveStatusBarProps) {
   const sseTone: StatusTone =
     sseStatus === "connected" ? "ok" : sseStatus === "reconnecting" ? "warn" : "muted"
   const smtpTone: StatusTone = smtpStatus === "listening" ? "ok" : "warn"
   const todayTone: StatusTone = emailsToday > 0 ? "ok" : "muted"
+  const replayTone: StatusTone = replayFailures > 0 ? "warn" : "muted"
+
   return (
     <div className="h-9 border-b border-border bg-muted/40 px-6 flex items-center gap-3 text-[11px]">
       <StatusChip icon={Inbox} label="SMTP" value={`${smtpStatus} @ ${smtpAddr || "unknown"}`} tone={smtpTone} />
@@ -1017,6 +1091,15 @@ function LiveStatusBar({ smtpAddr, smtpStatus, sseStatus, emailsToday, lastEvent
         label="Today"
         value={`${emailsToday} ${emailsToday === 1 ? "email" : "emails"}`}
         tone={todayTone}
+      />
+      <StatusChip icon={Timer} label="Keep" value={formatRetention(retentionMinutes)} tone="muted" />
+      <StatusChip icon={Clock} label="Last" value={lastEmailAgo} tone="muted" />
+      <StatusChip icon={Download} label="Biggest" value={biggestEmail} tone="muted" />
+      <StatusChip
+        icon={Repeat}
+        label="Replays"
+        value={`${replayFailures} fail${replayFailures === 1 ? "" : "s"}`}
+        tone={replayTone}
       />
       <div className="ml-auto flex items-center gap-2 min-w-0 text-muted-foreground">
         <Sparkles className="h-3.5 w-3.5 flex-shrink-0" />
@@ -1041,23 +1124,6 @@ function StatusChip({ icon: Icon, label, value, tone = "muted" }: StatusChipProp
       <Icon className={cn("h-3.5 w-3.5", toneClass)} />
       <span className="uppercase tracking-wide text-[10px] text-muted-foreground">{label}</span>
       <span className="text-foreground font-medium text-[11px]">{value}</span>
-    </div>
-  )
-}
-
-type StatPillProps = {
-  label: string
-  value: string
-  tone?: StatusTone
-}
-
-function StatPill({ label, value, tone = "muted" }: StatPillProps) {
-  const valueClass =
-    tone === "ok" ? "text-emerald-500" : tone === "warn" ? "text-amber-500" : "text-foreground"
-  return (
-    <div className="rounded-md border border-border/60 bg-background/70 p-2 flex flex-col gap-1">
-      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
-      <span className={cn("text-sm font-semibold", valueClass)}>{value}</span>
     </div>
   )
 }
@@ -1175,6 +1241,27 @@ function CopyIconButton({ value, label }: CopyIconButtonProps) {
   )
 }
 
+function formatRetention(minutes?: number) {
+  if (!minutes || minutes <= 0) {
+    return "—"
+  }
+  if (minutes >= 1440) {
+    const days = minutes / 1440
+    if (Number.isInteger(days)) {
+      return `${days}d`
+    }
+    return `${days.toFixed(1)}d`
+  }
+  if (minutes >= 60) {
+    const hours = minutes / 60
+    if (Number.isInteger(hours)) {
+      return `${hours}h`
+    }
+    return `${hours.toFixed(1)}h`
+  }
+  return `${minutes}m`
+}
+
 function formatTimestamp(value?: string) {
   if (!value) {
     return "unknown"
@@ -1212,7 +1299,16 @@ function formatBytes(bytes: number) {
   if (!bytes) {
     return "0 KB"
   }
-  return `${(bytes / 1024).toFixed(1)} KB`
+  const kb = bytes / 1024
+  if (kb < 1024) {
+    return `${kb.toFixed(1)} KB`
+  }
+  const mb = kb / 1024
+  if (mb < 1024) {
+    return `${mb.toFixed(1)} MB`
+  }
+  const gb = mb / 1024
+  return `${gb.toFixed(1)} GB`
 }
 
 function formatSseStatus(status: "connecting" | "connected" | "reconnecting" | "offline") {

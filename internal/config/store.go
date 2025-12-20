@@ -11,7 +11,8 @@ import (
 
 // Settings bundles all configurable pieces of the daemon.
 type Settings struct {
-	Replay ReplayConfig `json:"replay"`
+	Replay    ReplayConfig    `json:"replay"`
+	Retention RetentionConfig `json:"retention"`
 }
 
 // ReplayConfig describes SMTP replay behaviour.
@@ -33,8 +34,11 @@ type Store struct {
 // NewStore loads settings from the provided path or uses defaults if file missing.
 func NewStore(path string) (*Store, error) {
 	s := &Store{
-		path:     path,
-		settings: Settings{Replay: DefaultReplayConfig()},
+		path: path,
+		settings: Settings{
+			Replay:    DefaultReplayConfig(),
+			Retention: DefaultRetentionConfig(),
+		},
 	}
 
 	if path == "" {
@@ -52,6 +56,8 @@ func NewStore(path string) (*Store, error) {
 	if err := json.Unmarshal(data, &s.settings); err != nil {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
+
+	s.settings.Retention = normalizeRetention(s.settings.Retention)
 
 	return s, nil
 }
@@ -74,6 +80,24 @@ func (s *Store) Replay() ReplayConfig {
 	return s.settings.Replay
 }
 
+// RetentionConfig describes how long emails are kept on disk.
+type RetentionConfig struct {
+	Minutes int `json:"minutes,omitempty"`
+	Days    int `json:"days,omitempty"`
+}
+
+// DefaultRetentionConfig returns safe defaults for retention.
+func DefaultRetentionConfig() RetentionConfig {
+	return RetentionConfig{Minutes: 3 * 24 * 60}
+}
+
+// Retention returns the retention configuration.
+func (s *Store) Retention() RetentionConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return normalizeRetention(s.settings.Retention)
+}
+
 // UpdateReplay validates and replaces replay configuration, persisting if needed.
 func (s *Store) UpdateReplay(cfg ReplayConfig) (ReplayConfig, error) {
 	if err := validateReplay(cfg); err != nil {
@@ -91,6 +115,23 @@ func (s *Store) UpdateReplay(cfg ReplayConfig) (ReplayConfig, error) {
 	return s.settings.Replay, nil
 }
 
+// UpdateRetention stores the new retention policy.
+func (s *Store) UpdateRetention(cfg RetentionConfig) (RetentionConfig, error) {
+	if err := validateRetention(cfg); err != nil {
+		return RetentionConfig{}, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settings.Retention = normalizeRetention(cfg)
+
+	if err := s.persist(); err != nil {
+		return RetentionConfig{}, err
+	}
+
+	return s.settings.Retention, nil
+}
+
 func validateReplay(cfg ReplayConfig) error {
 	if cfg.Host == "" {
 		return errors.New("host cannot be empty")
@@ -105,6 +146,33 @@ func validateReplay(cfg ReplayConfig) error {
 		return errors.New("timeout_seconds must be greater than zero")
 	}
 	return nil
+}
+
+func validateRetention(cfg RetentionConfig) error {
+	cfg = normalizeRetention(cfg)
+	if cfg.Minutes <= 0 {
+		return errors.New("retention minutes must be greater than zero")
+	}
+	if cfg.Minutes > maxRetentionMinutes {
+		return errors.New("retention cannot exceed 365 days")
+	}
+	return nil
+}
+
+const maxRetentionMinutes = 365 * 24 * 60
+
+func normalizeRetention(cfg RetentionConfig) RetentionConfig {
+	if cfg.Minutes <= 0 && cfg.Days > 0 {
+		cfg.Minutes = cfg.Days * 24 * 60
+	}
+	if cfg.Minutes <= 0 {
+		cfg.Minutes = DefaultRetentionConfig().Minutes
+	}
+	if cfg.Minutes > maxRetentionMinutes {
+		cfg.Minutes = maxRetentionMinutes
+	}
+	cfg.Days = 0
+	return cfg
 }
 
 func (s *Store) persist() error {

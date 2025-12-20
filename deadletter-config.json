@@ -5,5 +5,8 @@
     "port": 1025,
     "helo": "deadletter",
     "timeout_seconds": 30
+  },
+  "retention": {
+    "minutes": 30
   }
 }

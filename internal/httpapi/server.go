@@ -7,6 +7,7 @@ import (
 	"github.com/peixotomdb/deadletter/internal/config"
 	"github.com/peixotomdb/deadletter/internal/events"
 	"github.com/peixotomdb/deadletter/internal/replay"
+	"github.com/peixotomdb/deadletter/internal/retention"
 	"github.com/peixotomdb/deadletter/internal/storage"
 )
 
@@ -20,6 +21,7 @@ type Server struct {
 	Origins       []string
 	ConfigStore   *config.Store
 	ReplayService *replay.Service
+	Retention     *retention.Manager
 	Version       string
 	DataDir       string
 	SMTPAddr      string
@@ -36,6 +38,7 @@ type Options struct {
 	Origins       []string
 	ConfigStore   *config.Store
 	ReplayService *replay.Service
+	Retention     *retention.Manager
 	Version       string
 	DataDir       string
 	SMTPAddr      string
@@ -62,6 +65,7 @@ func NewServer(opts Options) *Server {
 		Origins:       opts.Origins,
 		ConfigStore:   opts.ConfigStore,
 		ReplayService: opts.ReplayService,
+		Retention:     opts.Retention,
 		Version:       opts.Version,
 		DataDir:       opts.DataDir,
 		SMTPAddr:      opts.SMTPAddr,
