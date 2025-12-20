@@ -15,7 +15,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command"
 import {
-  API_BASE_URL,
+  getApiBaseUrl,
   fetchEmailRaw,
   fetchEmails,
   fetchHealth,
@@ -352,7 +352,9 @@ export default function EmailClient() {
 
   useEffect(() => {
     setSseStatus("connecting")
-    const source = new EventSource(`${API_BASE_URL}/events`)
+    const base = getApiBaseUrl()
+    const eventsUrl = base ? `${base.replace(/\/$/, "")}/events` : "/events"
+    const source = new EventSource(eventsUrl)
     source.onopen = () => {
       setSseStatus("connected")
     }

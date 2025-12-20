@@ -10,12 +10,14 @@ go run ./cmd/deadletter \
   -http-addr ":8025" \
   -data-dir ./data \
   -http-allow-origins "http://localhost:3000" \
-  -config-path ./deadletter-config.json
+  -config-path ./deadletter-config.json \
+  -ui-dir ./deadletter-ui/out
 ```
 
 - `-data-dir` points to where `.eml/.json` files are created (gitignored by default)
 - `-http-allow-origins` must include your UI origin while developing
 - `-config-path` persists replay settings between restarts (JSON file, created automatically)
+- `-ui-dir` (optional) serves a pre-built UI (for example, `pnpm --filter deadletter-ui build`)
 
 ## HTTP API
 
@@ -62,3 +64,21 @@ Override the API base by setting `DEADLETTER_API` or using `-api`.
 ```
 
 The helper uses Python's `smtplib`, prints the SMTP conversation for debugging, and all artifacts land under `data/YYYY-MM-DD/` (already gitignored).
+
+## Docker image
+
+Build and run the combined API + UI image locally:
+
+```bash
+docker build -t deadletter:local .
+docker run --rm \
+  -p 1025:1025 \
+  -p 8025:8025 \
+  -v "$PWD/data:/data" \
+  deadletter:local
+```
+
+- SMTP listens on `localhost:1025`
+- `http://localhost:8025` now serves both the API and the exported UI (all API endpoints keep their existing paths)
+
+When developing the UI separately, run it with `NEXT_PUBLIC_API_BASE_URL=http://localhost:8025 pnpm dev` inside `deadletter-ui/` so the frontend keeps pointing at the Go API.

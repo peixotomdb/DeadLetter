@@ -25,6 +25,7 @@ func main() {
 	dataDir := flag.String("data-dir", "data", "directory to store captured emails")
 	httpAllowOrigins := flag.String("http-allow-origins", "*", "comma-separated list of allowed CORS origins (use * for all)")
 	configPath := flag.String("config-path", "deadletter-config.json", "path to the JSON config file")
+	uiDir := flag.String("ui-dir", os.Getenv("DEADLETTER_UI_DIR"), "path to static UI assets to serve from the HTTP API")
 	flag.Parse()
 
 	logger := log.New(os.Stdout, "", log.LstdFlags)
@@ -69,6 +70,7 @@ func main() {
 		DataDir:       saver.Root,
 		SMTPAddr:      *addr,
 		StartedAt:     time.Now(),
+		UIRoot:        strings.TrimSpace(*uiDir),
 	})
 
 	logger.Printf("deadletter %s data dir: %s", version, saver.Root)
