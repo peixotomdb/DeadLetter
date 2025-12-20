@@ -2,19 +2,14 @@ package httpapi
 
 import (
 	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/peixotomdb/deadletter/internal/storage"
 )
 
 func (s *Server) handleListEmails(c *gin.Context) {
-	metas, err := s.Saver.ListMetadata()
-	if err != nil {
-		s.respondError(c, http.StatusInternalServerError, err)
-		return
-	}
-
-	c.JSON(http.StatusOK, EmailListResponse{Items: metas})
+	items := s.Index.List()
+	c.JSON(http.StatusOK, EmailListResponse{Items: items})
 }
 
 func (s *Server) handleGetEmail(c *gin.Context) {
@@ -24,13 +19,12 @@ func (s *Server) handleGetEmail(c *gin.Context) {
 		return
 	}
 
-	meta, err := s.Saver.LoadMetadata(id)
-	if err != nil {
-		s.mapStorageError(c, err)
+	if email, ok := s.Index.Get(id); ok {
+		c.JSON(http.StatusOK, EmailResponse{Item: email})
 		return
 	}
 
-	c.JSON(http.StatusOK, EmailResponse{Item: meta})
+	c.AbortWithStatusJSON(http.StatusNotFound, ErrorResponse{Error: "email not found"})
 }
 
 func (s *Server) handleGetEmailRaw(c *gin.Context) {
@@ -40,24 +34,19 @@ func (s *Server) handleGetEmailRaw(c *gin.Context) {
 		return
 	}
 
-	raw, err := s.Saver.ReadRaw(id)
+	email, ok := s.Index.Get(id)
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusNotFound, ErrorResponse{Error: "email not found"})
+		return
+	}
+
+	raw, err := os.ReadFile(email.Immutable.Paths.RawPath)
 	if err != nil {
-		s.mapStorageError(c, err)
+		s.respondError(c, http.StatusInternalServerError, err)
 		return
 	}
 
 	c.Data(http.StatusOK, "message/rfc822", raw)
-}
-
-func (s *Server) mapStorageError(c *gin.Context, err error) {
-	if err == nil {
-		return
-	}
-	if err == storage.ErrNotFound {
-		c.AbortWithStatusJSON(http.StatusNotFound, ErrorResponse{Error: "email not found"})
-		return
-	}
-	s.respondError(c, http.StatusInternalServerError, err)
 }
 
 func (s *Server) respondError(c *gin.Context, status int, err error) {

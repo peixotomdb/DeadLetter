@@ -1,21 +1,32 @@
-export interface EmailMetadata {
-  id: string
-  path: string
-  json_path: string
-  received_at: string
-  size_bytes: number
-  from: string
-  to: string[]
-  subject: string
-  date: string
+export interface EmailRecord {
+  immutable: {
+    id: string
+    received_at: string
+    size_bytes: number
+    envelope: {
+      from: string
+      to: string[]
+    }
+    headers: Record<string, string>
+    paths: {
+      raw: string
+      state: string
+    }
+  }
+  state: {
+    indexed_at: string
+    last_replayed: string
+    replay_count: number
+    flags: string[]
+  }
 }
 
 export interface EmailListResponse {
-  items: EmailMetadata[]
+  items: EmailRecord[]
 }
 
 export interface EmailResponse {
-  item: EmailMetadata
+  item: EmailRecord
 }
 
 export interface ReplayConfig {
@@ -28,6 +39,12 @@ export interface ReplayConfig {
 
 export interface HealthResponse {
   version: string
+  uptime_seconds: number
+  metrics: {
+    total_emails: number
+    total_bytes: number
+    last_ids: string[]
+  }
   smtp: { addr: string; status: string }
   http: { addr: string; status: string }
   storage: { data_dir: string }

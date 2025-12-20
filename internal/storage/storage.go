@@ -14,140 +14,175 @@ import (
 	"time"
 )
 
-// Saver writes SMTP messages to disk and maintains JSON metadata.
+// Email is the canonical logical representation of a captured message.
+type Email struct {
+	Immutable ImmutableMetadata `json:"immutable"`
+	State     EmailState        `json:"state"`
+}
+
+// ImmutableMetadata never changes after creation.
+type ImmutableMetadata struct {
+	ID         string            `json:"id"`
+	ReceivedAt time.Time         `json:"received_at"`
+	SizeBytes  int               `json:"size_bytes"`
+	Envelope   EnvelopeMetadata  `json:"envelope"`
+	Headers    map[string]string `json:"headers"`
+	Paths      FilePaths         `json:"paths"`
+}
+
+// EnvelopeMetadata holds SMTP envelope information.
+type EnvelopeMetadata struct {
+	From string   `json:"from"`
+	To   []string `json:"to"`
+}
+
+// FilePaths stores disk locations for raw/state artifacts.
+type FilePaths struct {
+	RawPath   string `json:"raw"`
+	StatePath string `json:"state"`
+}
+
+// EmailState is the mutable portion (replay history, flags, etc.).
+type EmailState struct {
+	IndexedAt    time.Time `json:"indexed_at"`
+	LastReplayed time.Time `json:"last_replayed"`
+	ReplayCount  int       `json:"replay_count"`
+	Flags        []string  `json:"flags"`
+}
+
+// Saver persists emails to the filesystem.
 type Saver struct {
 	Root string
 }
 
-// ErrNotFound indicates we could not locate the requested email metadata/raw file.
-var ErrNotFound = errors.New("email not found")
-
-// Metadata represents the JSON we store next to every .eml file.
-type Metadata struct {
-	ID         string   `json:"id"`
-	Path       string   `json:"path"`
-	JSONPath   string   `json:"json_path"`
-	ReceivedAt string   `json:"received_at"`
-	SizeBytes  int      `json:"size_bytes"`
-	From       string   `json:"from"`
-	To         []string `json:"to"`
-	Subject    string   `json:"subject"`
-	Date       string   `json:"date"`
-}
-
-// Save persists the message and writes a sibling JSON metadata file.
-func (s *Saver) Save(msg []byte) (*Metadata, error) {
-	root := s.rootDir()
+// Save writes the raw payload and JSON state, returning the logical Email.
+func (s *Saver) Save(raw []byte) (*Email, error) {
 	now := time.Now().UTC()
-	dir := filepath.Join(root, now.Format("2006-01-02"))
+	dir := filepath.Join(s.rootDir(), now.Format("2006-01-02"))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("mkdir %s: %w", dir, err)
 	}
 
 	id := fmt.Sprintf("%s-%d", now.Format("150405"), now.UnixNano())
-	emlPath := filepath.Join(dir, id+".eml")
-	if err := os.WriteFile(emlPath, msg, 0o644); err != nil {
-		return nil, fmt.Errorf("write %s: %w", emlPath, err)
+	rawPath := filepath.Join(dir, id+".eml")
+	statePath := filepath.Join(dir, id+".json")
+
+	if err := os.WriteFile(rawPath, raw, 0o644); err != nil {
+		return nil, fmt.Errorf("write raw: %w", err)
 	}
 
-	meta := &Metadata{
-		ID:         id,
-		Path:       emlPath,
-		JSONPath:   filepath.Join(dir, id+".json"),
-		ReceivedAt: now.Format(time.RFC3339Nano),
-		SizeBytes:  len(msg),
+	headers, env := parseHeaders(raw)
+	email := &Email{
+		Immutable: ImmutableMetadata{
+			ID:         id,
+			ReceivedAt: now,
+			SizeBytes:  len(raw),
+			Envelope:   env,
+			Headers:    headers,
+			Paths: FilePaths{
+				RawPath:   rawPath,
+				StatePath: statePath,
+			},
+		},
+		State: EmailState{
+			IndexedAt: now,
+			Flags:     []string{},
+		},
 	}
 
-	headers := parseHeaders(msg)
-	meta.From = firstHeader(headers["from"])
-	meta.Subject = firstHeader(headers["subject"])
-	meta.Date = firstHeader(headers["date"])
-	meta.To = parseAddressList(headers["to"])
-
-	if err := meta.writeJSON(); err != nil {
-		return meta, err
-	}
-
-	return meta, nil
-}
-
-// ListMetadata returns every stored JSON metadata entry sorted by ReceivedAt desc.
-func (s *Saver) ListMetadata() ([]*Metadata, error) {
-	root := s.rootDir()
-	if _, err := os.Stat(root); os.IsNotExist(err) {
-		return []*Metadata{}, nil
-	}
-
-	var metas []*Metadata
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || !strings.HasSuffix(d.Name(), ".json") {
-			return nil
-		}
-		meta, err := readMetadata(path)
-		if err != nil {
-			return err
-		}
-		metas = append(metas, meta)
-		return nil
-	})
-	if err != nil {
+	if err := s.writeEmail(email); err != nil {
 		return nil, err
 	}
 
-	sort.Slice(metas, func(i, j int) bool {
-		ti := parseTime(metas[i].ReceivedAt)
-		tj := parseTime(metas[j].ReceivedAt)
-		return ti.After(tj)
-	})
-
-	return metas, nil
+	return email, nil
 }
 
-// LoadMetadata returns the metadata for a specific ID.
-func (s *Saver) LoadMetadata(id string) (*Metadata, error) {
+// List loads every stored email (sorted newest first).
+func (s *Saver) List() ([]*Email, error) {
 	root := s.rootDir()
-	if _, err := os.Stat(root); os.IsNotExist(err) {
-		return nil, ErrNotFound
-	}
+	var emails []*Email
 
-	var found *Metadata
-	errFound := errors.New("found")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.HasSuffix(d.Name(), ".json") {
+		if d.IsDir() || filepath.Ext(path) != ".json" {
+			return nil
+		}
+		email, loadErr := s.loadEmail(path)
+		if loadErr != nil {
+			return loadErr
+		}
+		emails = append(emails, email)
+		return nil
+	})
+
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+
+	sortEmails(emails)
+	return emails, nil
+}
+
+// Load returns a single email by ID.
+func (s *Saver) Load(id string) (*Email, error) {
+	root := s.rootDir()
+	var result *Email
+	var errFound = errors.New("found")
+
+	walkErr := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || filepath.Ext(path) != ".json" {
 			return nil
 		}
 		if strings.TrimSuffix(d.Name(), ".json") != id {
 			return nil
 		}
-		meta, err := readMetadata(path)
-		if err != nil {
-			return err
+		email, loadErr := s.loadEmail(path)
+		if loadErr != nil {
+			return loadErr
 		}
-		found = meta
+		result = email
 		return errFound
 	})
-	if err != nil && !errors.Is(err, errFound) {
-		return nil, err
+
+	if walkErr != nil && !errors.Is(walkErr, errFound) {
+		return nil, walkErr
 	}
-	if found == nil {
-		return nil, ErrNotFound
+
+	if result == nil {
+		return nil, fmt.Errorf("email %s not found", id)
 	}
-	return found, nil
+
+	return result, nil
 }
 
-// ReadRaw loads the .eml payload for a given id.
-func (s *Saver) ReadRaw(id string) ([]byte, error) {
-	meta, err := s.LoadMetadata(id)
+// UpdateState persists the mutable state for an existing email.
+func (s *Saver) UpdateState(email *Email) error {
+	return s.writeEmail(email)
+}
+
+func (s *Saver) loadEmail(path string) (*Email, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	return os.ReadFile(meta.Path)
+	var email Email
+	if err := json.Unmarshal(data, &email); err != nil {
+		return nil, err
+	}
+	return &email, nil
+}
+
+func (s *Saver) writeEmail(email *Email) error {
+	data, err := json.MarshalIndent(email, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(email.Immutable.Paths.StatePath, data, 0o644)
 }
 
 func (s *Saver) rootDir() string {
@@ -157,39 +192,9 @@ func (s *Saver) rootDir() string {
 	return s.Root
 }
 
-func parseTime(value string) time.Time {
-	t, err := time.Parse(time.RFC3339Nano, value)
-	if err != nil {
-		return time.Time{}
-	}
-	return t
-}
-
-func readMetadata(path string) (*Metadata, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
-	}
-	var meta Metadata
-	if err := json.Unmarshal(data, &meta); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	return &meta, nil
-}
-
-func (m *Metadata) writeJSON() error {
-	data, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal metadata: %w", err)
-	}
-	if err := os.WriteFile(m.JSONPath, data, 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", m.JSONPath, err)
-	}
-	return nil
-}
-
-func parseHeaders(raw []byte) map[string][]string {
-	headers := make(map[string][]string)
+func parseHeaders(raw []byte) (map[string]string, EnvelopeMetadata) {
+	headers := map[string]string{}
+	env := EnvelopeMetadata{}
 	reader := bufio.NewReader(bytes.NewReader(raw))
 	var currentKey string
 	var currentValue strings.Builder
@@ -198,7 +203,7 @@ func parseHeaders(raw []byte) map[string][]string {
 		if currentKey == "" {
 			return
 		}
-		headers[currentKey] = append(headers[currentKey], currentValue.String())
+		headers[currentKey] = currentValue.String()
 		currentKey = ""
 		currentValue.Reset()
 	}
@@ -211,7 +216,6 @@ func parseHeaders(raw []byte) map[string][]string {
 		}
 
 		line = strings.TrimRight(line, "\r\n")
-
 		if line == "" {
 			flush()
 			break
@@ -224,35 +228,47 @@ func parseHeaders(raw []byte) map[string][]string {
 		}
 
 		flush()
-		sep := strings.Index(line, ":")
-		if sep == -1 {
+		parts := strings.SplitN(line, ":", 2)
+		if len(parts) != 2 {
 			continue
 		}
 
-		currentKey = strings.ToLower(strings.TrimSpace(line[:sep]))
-		currentValue.WriteString(strings.TrimSpace(line[sep+1:]))
+		key := strings.ToLower(strings.TrimSpace(parts[0]))
+		value := strings.TrimSpace(parts[1])
+		currentKey = key
+		currentValue.WriteString(value)
+
+		switch key {
+		case "from":
+			env.From = value
+		case "to":
+			env.To = append(env.To, splitAddresses(value)...)
+		}
 	}
 
-	return headers
-}
-
-func firstHeader(values []string) string {
-	if len(values) == 0 {
-		return ""
+	// normalize headers we care about
+	normalized := map[string]string{
+		"subject": headers["subject"],
+		"date":    headers["date"],
 	}
-	return values[0]
+
+	return normalized, env
 }
 
-func parseAddressList(values []string) []string {
+func splitAddresses(value string) []string {
+	parts := strings.Split(value, ",")
 	var result []string
-	for _, v := range values {
-		parts := strings.Split(v, ",")
-		for _, part := range parts {
-			trimmed := strings.TrimSpace(part)
-			if trimmed != "" {
-				result = append(result, trimmed)
-			}
+	for _, part := range parts {
+		trimmed := strings.TrimSpace(part)
+		if trimmed != "" {
+			result = append(result, trimmed)
 		}
 	}
 	return result
+}
+
+func sortEmails(emails []*Email) {
+	sort.Slice(emails, func(i, j int) bool {
+		return emails[i].Immutable.ReceivedAt.After(emails[j].Immutable.ReceivedAt)
+	})
 }

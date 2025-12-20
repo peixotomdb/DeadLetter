@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"os"
 	"strings"
 	"time"
 
@@ -28,14 +29,16 @@ type Result struct {
 // Service replays captured emails to a destination SMTP server.
 type Service struct {
 	saver  *storage.Saver
+	index  *storage.Index
 	config *config.Store
 	logger *log.Logger
 }
 
 // NewService builds a replay Service.
-func NewService(saver *storage.Saver, cfg *config.Store, logger *log.Logger) *Service {
+func NewService(saver *storage.Saver, index *storage.Index, cfg *config.Store, logger *log.Logger) *Service {
 	return &Service{
 		saver:  saver,
+		index:  index,
 		config: cfg,
 		logger: logger,
 	}
@@ -47,24 +50,24 @@ func (s *Service) Replay(ctx context.Context, id string) (*Result, error) {
 	if !cfg.Enabled {
 		return nil, fmt.Errorf("replay disabled")
 	}
-	if s.saver == nil {
-		return nil, fmt.Errorf("storage unavailable")
+	if s.index == nil {
+		return nil, fmt.Errorf("index unavailable")
 	}
 
-	meta, err := s.saver.LoadMetadata(id)
-	if err != nil {
-		return nil, fmt.Errorf("metadata: %w", err)
+	email, ok := s.index.Get(id)
+	if !ok {
+		return nil, fmt.Errorf("email %s not indexed", id)
 	}
-	raw, err := s.saver.ReadRaw(id)
+	raw, err := os.ReadFile(email.Immutable.Paths.RawPath)
 	if err != nil {
 		return nil, fmt.Errorf("read raw: %w", err)
 	}
 
-	from, err := parseAddress(meta.From)
+	from, err := parseAddress(email.Immutable.Envelope.From)
 	if err != nil {
 		return nil, fmt.Errorf("parse from: %w", err)
 	}
-	recipients := parseAddressList(meta.To)
+	recipients := parseAddressList(email.Immutable.Envelope.To)
 	if len(recipients) == 0 {
 		return nil, fmt.Errorf("no recipients found in metadata")
 	}
@@ -120,7 +123,7 @@ func (s *Service) Replay(ctx context.Context, id string) (*Result, error) {
 
 	s.logger.Printf("[deadletter] replayed email %s to %s", id, addr)
 
-	return &Result{
+	result := &Result{
 		ID:           id,
 		Success:      true,
 		Message:      "replay completed",
@@ -128,7 +131,15 @@ func (s *Service) Replay(ctx context.Context, id string) (*Result, error) {
 		EnvelopeFrom: from,
 		EnvelopeTo:   recipients,
 		DurationMs:   duration,
-	}, nil
+	}
+
+	email.State.ReplayCount++
+	email.State.LastReplayed = time.Now().UTC()
+	if s.saver != nil {
+		_ = s.saver.UpdateState(email)
+	}
+
+	return result, nil
 }
 
 func parseAddress(raw string) (string, error) {

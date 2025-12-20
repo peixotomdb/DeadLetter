@@ -13,10 +13,11 @@ type Server struct {
 	Addr   string
 	Logger *log.Logger
 	Saver  *storage.Saver
+	Index  *storage.Index
 }
 
 // NewServer builds a Server with sensible defaults for address and logging.
-func NewServer(addr string, logger *log.Logger, saver *storage.Saver) *Server {
+func NewServer(addr string, logger *log.Logger, saver *storage.Saver, index *storage.Index) *Server {
 	if addr == "" {
 		addr = ":1025"
 	}
@@ -29,6 +30,7 @@ func NewServer(addr string, logger *log.Logger, saver *storage.Saver) *Server {
 		Addr:   addr,
 		Logger: logger,
 		Saver:  saver,
+		Index:  index,
 	}
 }
 
@@ -49,6 +51,6 @@ func (s *Server) ListenAndServe() error {
 			continue
 		}
 
-		go newSession(conn, s.Logger, s.Saver).handle()
+		go newSession(conn, s.Logger, s.Saver, s.Index).handle()
 	}
 }

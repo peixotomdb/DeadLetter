@@ -21,11 +21,11 @@ import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { SettingsDialog } from "@/components/settings"
 import { fetchEmailRaw, fetchEmails, fetchHealth, replayEmail } from "@/lib/api/client"
-import type { EmailMetadata, HealthResponse, ReplayResult } from "@/lib/api/types"
+import type { EmailRecord, HealthResponse, ReplayResult } from "@/lib/api/types"
 
 export default function EmailClient() {
-  const [emails, setEmails] = useState<EmailMetadata[]>([])
-  const [selectedEmail, setSelectedEmail] = useState<EmailMetadata | null>(null)
+  const [emails, setEmails] = useState<EmailRecord[]>([])
+  const [selectedEmail, setSelectedEmail] = useState<EmailRecord | null>(null)
   const [rawBody, setRawBody] = useState("")
   const [readIds, setReadIds] = useState<Set<string>>(new Set())
   const [listLoading, setListLoading] = useState(false)
@@ -67,7 +67,7 @@ export default function EmailClient() {
           return null
         }
         if (current) {
-          const stillExists = list.find((email) => email.id === current.id)
+          const stillExists = list.find((email) => email.immutable.id === current.immutable.id)
           if (stillExists) {
             return stillExists
           }
@@ -95,11 +95,12 @@ export default function EmailClient() {
     }
 
     setReadIds((prev) => {
-      if (prev.has(selectedEmail.id)) {
+      const emailId = selectedEmail.immutable.id
+      if (prev.has(emailId)) {
         return prev
       }
       const next = new Set(prev)
-      next.add(selectedEmail.id)
+      next.add(emailId)
       return next
     })
 
@@ -108,7 +109,7 @@ export default function EmailClient() {
       setRawLoading(true)
       setRawError(null)
       try {
-        const raw = await fetchEmailRaw(selectedEmail.id)
+        const raw = await fetchEmailRaw(selectedEmail.immutable.id)
         if (!aborted) {
           setRawBody(raw)
         }
@@ -128,19 +129,22 @@ export default function EmailClient() {
     return () => {
       aborted = true
     }
-  }, [selectedEmail?.id])
+  }, [selectedEmail?.immutable.id])
 
   const filteredEmails = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
 
     const list = emails.filter((email) => {
+      const from = email.immutable.envelope.from || ""
+      const subject = email.immutable.headers?.subject || ""
+      const recipients = email.immutable.envelope.to || []
       const matchesQuery =
         !query ||
-        email.from.toLowerCase().includes(query) ||
-        email.subject.toLowerCase().includes(query) ||
-        (email.to ?? []).some((address) => address.toLowerCase().includes(query))
+        from.toLowerCase().includes(query) ||
+        subject.toLowerCase().includes(query) ||
+        recipients.some((address) => address.toLowerCase().includes(query))
 
-      const isRead = readIds.has(email.id)
+      const isRead = readIds.has(email.immutable.id)
       const matchesFilter =
         filterStatus === "all" || (filterStatus === "read" && isRead) || (filterStatus === "unread" && !isRead)
 
@@ -149,10 +153,12 @@ export default function EmailClient() {
 
     return list.sort((a, b) => {
       if (sortBy === "sender") {
-        return (a.from || "").localeCompare(b.from || "")
+        const fromA = a.immutable.envelope.from || ""
+        const fromB = b.immutable.envelope.from || ""
+        return fromA.localeCompare(fromB)
       }
-      const timeA = new Date(a.received_at).getTime()
-      const timeB = new Date(b.received_at).getTime()
+      const timeA = new Date(a.immutable.received_at).getTime()
+      const timeB = new Date(b.immutable.received_at).getTime()
       return timeB - timeA
     })
   }, [emails, readIds, searchQuery, filterStatus, sortBy])
@@ -168,7 +174,7 @@ export default function EmailClient() {
 
     setReplayLoading(true)
     try {
-      const result = await replayEmail(selectedEmail.id)
+      const result = await replayEmail(selectedEmail.immutable.id)
       setLastReplayResult(result)
       toast.success(`Replayed email to ${result.destination}`)
     } catch (error) {
@@ -177,6 +183,8 @@ export default function EmailClient() {
       setReplayLoading(false)
     }
   }
+
+  const { headers: rawHeaders, body: rawContent } = useMemo(() => splitRawSections(rawBody), [rawBody])
 
   return (
     <div className="flex flex-col h-screen bg-background">
@@ -275,11 +283,15 @@ export default function EmailClient() {
                 <div className="text-sm text-muted-foreground text-center py-8">No emails found.</div>
               )}
               {filteredEmails.map((email) => {
-                const isSelected = selectedEmail?.id === email.id
-                const isRead = readIds.has(email.id)
+                const emailId = email.immutable.id
+                const from = email.immutable.envelope.from || "unknown"
+                const subject = email.immutable.headers?.subject || "(no subject)"
+                const recipients = email.immutable.envelope.to || []
+                const isSelected = selectedEmail?.immutable.id === emailId
+                const isRead = readIds.has(emailId)
                 return (
                   <button
-                    key={email.id}
+                    key={emailId}
                     onClick={() => setSelectedEmail(email)}
                     className={cn(
                       "w-full text-left p-3 rounded-lg mb-1 transition-colors",
@@ -296,7 +308,7 @@ export default function EmailClient() {
                             isRead ? "text-muted-foreground font-medium" : "text-foreground font-semibold",
                           )}
                         >
-                          {email.from || "unknown"}
+                          {from}
                         </p>
                       </div>
                       {!isRead && <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0 mt-1.5" />}
@@ -307,14 +319,14 @@ export default function EmailClient() {
                         isRead ? "text-muted-foreground" : "text-foreground font-medium",
                       )}
                     >
-                      {email.subject || "(no subject)"}
+                      {subject}
                     </p>
                     <p className="text-xs text-muted-foreground truncate mb-2">
-                      {email.to?.length ? email.to.join(", ") : "No recipients"}
+                      {recipients.length ? recipients.join(", ") : "No recipients"}
                     </p>
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Clock className="h-3 w-3" />
-                      <span>{formatTimestamp(email.received_at)}</span>
+                      <span>{formatTimestamp(email.immutable.received_at)}</span>
                     </div>
                   </button>
                 )
@@ -330,9 +342,9 @@ export default function EmailClient() {
                 <div className="flex items-start gap-4">
                   <div className="flex-1">
                     <div className="flex items-center justify-between mb-3">
-                      <h2 className="text-2xl font-semibold text-foreground text-balance">
-                        {selectedEmail.subject || "(no subject)"}
-                      </h2>
+                    <h2 className="text-2xl font-semibold text-foreground text-balance">
+                      {selectedEmail.immutable.headers?.subject || "(no subject)"}
+                    </h2>
                       <div className="flex items-center gap-2">
                         <Button
                           variant="outline"
@@ -349,21 +361,23 @@ export default function EmailClient() {
                       <div className="flex items-center gap-2">
                         <span className="text-muted-foreground">From:</span>
                         <code className="px-2 py-0.5 bg-muted rounded text-foreground font-mono text-xs">
-                          {selectedEmail.from || "unknown"}
+                          {selectedEmail.immutable.envelope.from || "unknown"}
                         </code>
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-muted-foreground">To:</span>
                         <code className="px-2 py-0.5 bg-muted rounded text-foreground font-mono text-xs">
-                          {selectedEmail.to?.length ? selectedEmail.to.join(", ") : "unknown"}
+                          {selectedEmail.immutable.envelope.to?.length
+                            ? selectedEmail.immutable.envelope.to.join(", ")
+                            : "unknown"}
                         </code>
                       </div>
                       <div className="flex items-center gap-2 ml-auto">
                         <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                        <span className="text-muted-foreground">{formatTimestamp(selectedEmail.received_at)}</span>
+                        <span className="text-muted-foreground">{formatTimestamp(selectedEmail.immutable.received_at)}</span>
                       </div>
                     </div>
-                    {lastReplayResult && lastReplayResult.id === selectedEmail.id && (
+                    {lastReplayResult && lastReplayResult.id === selectedEmail.immutable.id && (
                       <div className="mt-3 text-xs text-muted-foreground">
                         Last replay: {lastReplayResult.success ? "success" : "failed"} to {lastReplayResult.destination}
                       </div>
@@ -377,13 +391,21 @@ export default function EmailClient() {
 
               <ScrollArea className="flex-1">
                 <div className="p-6">
-                  <Card className="p-6">
+                  <Card className="p-6 space-y-4">
+                    {rawHeaders && (
+                      <details className="text-sm">
+                        <summary className="cursor-pointer text-muted-foreground">Raw headers</summary>
+                        <pre className="mt-2 whitespace-pre-wrap text-xs font-mono text-muted-foreground">
+                          {rawHeaders}
+                        </pre>
+                      </details>
+                    )}
                     {rawLoading ? (
                       <div className="text-sm text-muted-foreground">Loading raw message…</div>
                     ) : rawError ? (
                       <div className="text-sm text-destructive">Failed to load raw email: {rawError}</div>
                     ) : (
-                      <pre className="whitespace-pre-wrap text-sm font-mono text-foreground">{rawBody}</pre>
+                      <pre className="whitespace-pre-wrap text-sm font-mono text-foreground">{rawContent || rawBody}</pre>
                     )}
                   </Card>
                 </div>
@@ -418,4 +440,22 @@ function formatTimestamp(value?: string) {
     return value
   }
   return formatDistanceToNow(date, { addSuffix: true })
+}
+
+function splitRawSections(raw: string) {
+  if (!raw) {
+    return { headers: "", body: "" }
+  }
+
+  const normalized = raw.replace(/\r\n/g, "\n")
+  const separator = "\n\n"
+  const index = normalized.indexOf(separator)
+  if (index === -1) {
+    return { headers: "", body: raw }
+  }
+
+  return {
+    headers: normalized.slice(0, index),
+    body: normalized.slice(index + separator.length).replace(/\n/g, "\n"),
+  }
 }

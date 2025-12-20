@@ -19,19 +19,21 @@ type session struct {
 	writer *bufio.Writer
 	logger *log.Logger
 	saver  *storage.Saver
+	index  *storage.Index
 
 	inData bool
 	size   int
 	data   bytes.Buffer
 }
 
-func newSession(conn net.Conn, logger *log.Logger, saver *storage.Saver) *session {
+func newSession(conn net.Conn, logger *log.Logger, saver *storage.Saver, index *storage.Index) *session {
 	return &session{
 		conn:   conn,
 		reader: bufio.NewReader(conn),
 		writer: bufio.NewWriter(conn),
 		logger: logger,
 		saver:  saver,
+		index:  index,
 	}
 }
 
@@ -111,18 +113,14 @@ func (s *session) finishData() {
 
 	if s.saver != nil {
 		msg := append([]byte(nil), s.data.Bytes()...)
-		meta, err := s.saver.Save(msg)
-		if meta != nil {
-			s.logger.Printf("[deadletter] stored email at %s", meta.Path)
-		}
+		email, err := s.saver.Save(msg)
 		if err != nil {
-			msg := "failed to index email"
-			if meta == nil {
-				msg = "failed to store email"
+			s.logger.Printf("[deadletter] failed to persist email: %v", err)
+		} else if email != nil {
+			s.logger.Printf("[deadletter] stored email %s", email.Immutable.ID)
+			if s.index != nil {
+				s.index.Add(email)
 			}
-			s.logger.Printf("[deadletter] %s: %v", msg, err)
-		} else if meta != nil && meta.JSONPath != "" {
-			s.logger.Printf("[deadletter] indexed email at %s", meta.JSONPath)
 		}
 	}
 

@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/peixotomdb/deadletter/internal/config"
 	"github.com/peixotomdb/deadletter/internal/httpapi"
@@ -25,25 +26,32 @@ func main() {
 
 	logger := log.New(os.Stdout, "", log.LstdFlags)
 	saver := &storage.Saver{Root: *dataDir}
+	emails, err := saver.List()
+	if err != nil {
+		logger.Fatalf("load emails: %v", err)
+	}
+	index := storage.BuildIndex(emails)
 
 	cfgStore, err := config.NewStore(*configPath)
 	if err != nil {
 		logger.Fatalf("config: %v", err)
 	}
 
-	replaySvc := replay.NewService(saver, cfgStore, logger)
+	replaySvc := replay.NewService(saver, index, cfgStore, logger)
 
-	smtpServer := smtp.NewServer(*addr, logger, saver)
+	smtpServer := smtp.NewServer(*addr, logger, saver, index)
 	apiServer := httpapi.NewServer(httpapi.Options{
 		Addr:          *httpAddr,
 		Logger:        logger,
 		Saver:         saver,
+		Index:         index,
 		Origins:       parseOrigins(*httpAllowOrigins),
 		ConfigStore:   cfgStore,
 		ReplayService: replaySvc,
 		Version:       version,
 		DataDir:       saver.Root,
 		SMTPAddr:      *addr,
+		StartedAt:     time.Now(),
 	})
 
 	logger.Printf("deadletter %s data dir: %s", version, saver.Root)

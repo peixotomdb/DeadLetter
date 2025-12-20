@@ -1,11 +1,11 @@
 import type {
-  EmailListResponse,
-  EmailMetadata,
-  EmailResponse,
-  HealthResponse,
-  ReplayConfig,
-  ReplayConfigResponse,
-  ReplayResponse,
+	EmailListResponse,
+	EmailRecord,
+	EmailResponse,
+	HealthResponse,
+	ReplayConfig,
+	ReplayConfigResponse,
+	ReplayResponse,
 } from "./types"
 
 const DEFAULT_BASE_URL = "http://localhost:8025"
@@ -29,14 +29,14 @@ async function requestJSON<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T
 }
 
-export async function fetchEmails(): Promise<EmailMetadata[]> {
-  const data = await requestJSON<EmailListResponse>("/emails")
-  return data.items
+export async function fetchEmails(): Promise<EmailRecord[]> {
+	const data = await requestJSON<EmailListResponse>("/emails")
+	return data.items
 }
 
-export async function fetchEmailMetadata(id: string): Promise<EmailMetadata> {
-  const data = await requestJSON<EmailResponse>(`/emails/${id}`)
-  return data.item
+export async function fetchEmailMetadata(id: string): Promise<EmailRecord> {
+	const data = await requestJSON<EmailResponse>(`/emails/${id}`)
+	return data.item
 }
 
 export async function fetchEmailRaw(id: string): Promise<string> {

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"log"
+	"time"
 
 	"github.com/peixotomdb/deadletter/internal/config"
 	"github.com/peixotomdb/deadletter/internal/replay"
@@ -13,12 +14,14 @@ type Server struct {
 	Addr          string
 	Logger        *log.Logger
 	Saver         *storage.Saver
+	Index         *storage.Index
 	Origins       []string
 	ConfigStore   *config.Store
 	ReplayService *replay.Service
 	Version       string
 	DataDir       string
 	SMTPAddr      string
+	StartedAt     time.Time
 }
 
 // Options drives the HTTP API server configuration.
@@ -26,12 +29,14 @@ type Options struct {
 	Addr          string
 	Logger        *log.Logger
 	Saver         *storage.Saver
+	Index         *storage.Index
 	Origins       []string
 	ConfigStore   *config.Store
 	ReplayService *replay.Service
 	Version       string
 	DataDir       string
 	SMTPAddr      string
+	StartedAt     time.Time
 }
 
 // NewServer configures a new HTTP API server backed by the storage layer.
@@ -49,12 +54,14 @@ func NewServer(opts Options) *Server {
 		Addr:          addr,
 		Logger:        logger,
 		Saver:         opts.Saver,
+		Index:         opts.Index,
 		Origins:       opts.Origins,
 		ConfigStore:   opts.ConfigStore,
 		ReplayService: opts.ReplayService,
 		Version:       opts.Version,
 		DataDir:       opts.DataDir,
 		SMTPAddr:      opts.SMTPAddr,
+		StartedAt:     opts.StartedAt,
 	}
 }
 
