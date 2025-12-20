@@ -96,7 +96,12 @@ func (s *Saver) Save(raw []byte) (*Email, error) {
 		return nil, fmt.Errorf("write raw: %w", err)
 	}
 
-	headers, env := parseHeaders(raw)
+	parsed, parseErr := parseMIMEEmail(raw)
+	if parseErr != nil {
+		parsed.Errors = append(parsed.Errors, parseErr.Error())
+	}
+	headers := buildImmutableHeaders(parsed)
+	env := extractEnvelope(parsed.Headers, raw)
 	email := &Email{
 		Immutable: ImmutableMetadata{
 			ID:         id,
@@ -115,10 +120,6 @@ func (s *Saver) Save(raw []byte) (*Email, error) {
 		},
 	}
 
-	parsed, parseErr := parseMIMEEmail(raw)
-	if parseErr != nil {
-		parsed.Errors = append(parsed.Errors, parseErr.Error())
-	}
 	email.Parsed = parsed
 
 	if err := s.writeEmail(email); err != nil {

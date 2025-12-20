@@ -187,7 +187,7 @@ func (idx *Index) TimelineEvents() []string {
 }
 
 func (idx *Index) recomputeDerivedLocked() {
-	const window = 5 * time.Minute
+	const window = 1 * time.Minute
 	now := time.Now()
 	signatures := make(map[string][]time.Time)
 	idx.derived = make(map[string]DerivedInfo, len(idx.ordered))

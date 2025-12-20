@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"io"
 	"net/http"
 
 	"github.com/gin-contrib/cors"
@@ -21,7 +22,7 @@ func (s *Server) buildRouter() *gin.Engine {
 	}
 
 	router.Use(
-		gin.LoggerWithWriter(s.Logger.Writer()),
+		gin.LoggerWithWriter(io.Discard),
 		gin.Recovery(),
 		cors.New(corsConfig),
 	)

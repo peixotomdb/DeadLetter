@@ -122,15 +122,28 @@ func (s *session) finishData() {
 		email, err = s.saver.Save(msg)
 		if err != nil {
 			s.logger.Printf("[deadletter] failed to persist email: %v", err)
-		} else if email != nil {
-			s.logger.Printf("[deadletter] stored email %s", email.Immutable.ID)
-			if s.index != nil {
-				s.index.Add(email)
-			}
+		} else if email != nil && s.index != nil {
+			s.index.Add(email)
 		}
 	}
 
-	s.logger.Printf("[deadletter] received email (%d bytes)", s.size)
+	if email == nil {
+		s.logger.Printf("[deadletter] received email (%d bytes)", s.size)
+	} else {
+		from := strings.TrimSpace(email.Immutable.Envelope.From)
+		if from == "" {
+			from = "unknown"
+		}
+		subject := email.Immutable.Headers["subject"]
+		if subject == "" {
+			subject = "(no subject)"
+		}
+		s.logger.Printf("[deadletter] email %s from %s subject %q (%d bytes)",
+			email.Immutable.ID,
+			from,
+			subject,
+			email.Immutable.SizeBytes)
+	}
 
 	if s.events != nil && email != nil {
 		derived := storage.DerivedInfo{}

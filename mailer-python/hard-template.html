@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Email Stress Test</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f2f2f2;">
+  <table width="100%" cellpadding="0" cellspacing="0" bgcolor="#f2f2f2">
+    <tr>
+      <td align="center" style="padding:30px 10px;">
+
+        <!-- CONTAINER -->
+        <table width="600" cellpadding="0" cellspacing="0" bgcolor="#ffffff"
+               style="border-collapse:collapse;border:1px solid #ddd;">
+          
+          <!-- HEADER -->
+          <tr>
+            <td style="padding:20px;background:#111;color:#ffffff;font-family:Arial;">
+              <strong>📨 Render Test Mail</strong><br>
+              <span style="font-size:12px;color:#bbb;">
+                {{timestamp}}
+              </span>
+            </td>
+          </tr>
+
+          <!-- CONTENT -->
+          <tr>
+            <td style="padding:20px;font-family:Arial;color:#333;font-size:14px;line-height:1.6;">
+              <p>
+                Olá <strong>{{email}}</strong>,
+              </p>
+
+              <p>
+                Este email contém <em>HTML complexo</em> para testar
+                <span style="color:#c0392b;font-weight:bold;">renderização</span>
+                em diferentes clientes.
+              </p>
+
+              <!-- TABLE INSIDE TABLE -->
+              <table width="100%" cellpadding="6" cellspacing="0"
+                     style="border-collapse:collapse;margin:15px 0;">
+                <tr bgcolor="#eeeeee">
+                  <th align="left" style="border:1px solid #ccc;">Campo</th>
+                  <th align="left" style="border:1px solid #ccc;">Valor</th>
+                </tr>
+                <tr>
+                  <td style="border:1px solid #ccc;">ID</td>
+                  <td style="border:1px solid #ccc;">{{id}}</td>
+                </tr>
+                <tr bgcolor="#fafafa">
+                  <td style="border:1px solid #ccc;">Score</td>
+                  <td style="border:1px solid #ccc;">
+                    <strong>{{score}}</strong> / 100
+                  </td>
+                </tr>
+                <tr>
+                  <td style="border:1px solid #ccc;">Status</td>
+                  <td style="border:1px solid #ccc;">
+                    {{status}}
+                  </td>
+                </tr>
+              </table>
+
+              <!-- FAKE HR -->
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td height="1" bgcolor="#dddddd"></td>
+                </tr>
+              </table>
+
+              <p>
+                Observações:
+              </p>
+              <ul>
+                <li>Cliente: {{client}}</li>
+                <li>Envio: {{send_type}}</li>
+                <li>Prioridade: {{priority}}</li>
+              </ul>
+
+              <!-- BUTTON -->
+              <table cellpadding="0" cellspacing="0" style="margin:20px 0;">
+                <tr>
+                  <td bgcolor="#007BFF" style="padding:12px 18px;border-radius:4px;">
+                    <a href="https://example.com"
+                       style="color:#ffffff;text-decoration:none;font-weight:bold;font-family:Arial;">
+                      Abrir Detalhes →
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="font-size:12px;color:#777;">
+                Este é um email automático. Não responder.
+              </p>
+            </td>
+          </tr>
+
+          <!-- FOOTER -->
+          <tr>
+            <td style="padding:15px;background:#f7f7f7;font-family:Arial;font-size:11px;color:#999;">
+              © {{year}} Test Systems · All rights reserved
+            </td>
+          </tr>
+
+        </table>
+        <!-- END CONTAINER -->
+
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
