@@ -1,6 +1,6 @@
 # Deadletter
 
-A tiny SMTP sink for local development. Every message is stored exactly as sent (`.eml`), a sibling `.json` captures metadata, and a minimal HTTP API lets you inspect what landed.
+Deadletter is a tiny SMTP sink for local development. It captures every message exactly as received, stores the raw `.eml` and a sibling `.json` with metadata, and exposes an HTTP API (plus a React UI) to inspect or replay captured emails.
 
 ## Run
 
@@ -9,13 +9,33 @@ go run ./cmd/deadletter \
   -addr ":1025" \
   -http-addr ":8025" \
   -data-dir ./data \
-  -http-allow-origins "http://localhost:3000"
+  -http-allow-origins "http://localhost:3000" \
+  -config-path ./deadletter-config.json
 ```
 
-Startup logs show both ports and the data directory.
+- `-data-dir` points to where `.eml/.json` files are created (gitignored by default)
+- `-http-allow-origins` must include your UI origin while developing
+- `-config-path` persists replay settings between restarts (JSON file, created automatically)
 
 ## HTTP API
 
-- `GET /emails` → list metadata ordered by `received_at` desc  
-- `GET /emails/{id}` → return the JSON metadata  
-- `GET /emails/{id}/raw` → return the raw `.eml` (`Content-Type: message/rfc822`)
+| Endpoint | Description |
+| --- | --- |
+| `GET /health` | Overall state: version, listener addresses, storage path, active replay config |
+| `GET /emails` | List email metadata ordered by `received_at` desc |
+| `GET /emails/{id}` | Return metadata for a single email |
+| `GET /emails/{id}/raw` | Return the raw `.eml` (`Content-Type: message/rfc822`) |
+| `GET /config/replay` | Read the current replay configuration |
+| `PUT /config/replay` | Update replay config (`enabled`, `host`, `port`, `helo`, `timeout_seconds`) |
+| `POST /replay` | Re-send a captured email using the stored replay config (`{ "id": "..." }`) |
+
+Replay is disabled by default. Enable it via `PUT /config/replay` (or by editing the config file), confirm the destination, and then trigger `POST /replay` for the target email. Each replay attempt logs to stdout and the HTTP response includes success/failure details.
+
+## Send a sample email
+
+```bash
+./sendEmail --host 127.0.0.1 --port 1025 \
+  --from eu@example.com --to tu@example.com
+```
+
+The helper uses Python's `smtplib`, prints the SMTP conversation for debugging, and all artifacts land under `data/YYYY-MM-DD/` (already gitignored).

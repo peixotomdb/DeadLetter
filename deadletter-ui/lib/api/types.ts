@@ -17,3 +17,37 @@ export interface EmailListResponse {
 export interface EmailResponse {
   item: EmailMetadata
 }
+
+export interface ReplayConfig {
+  enabled: boolean
+  host: string
+  port: number
+  helo: string
+  timeout_seconds: number
+}
+
+export interface HealthResponse {
+  version: string
+  smtp: { addr: string; status: string }
+  http: { addr: string; status: string }
+  storage: { data_dir: string }
+  replay: { config: ReplayConfig }
+}
+
+export interface ReplayResult {
+  id: string
+  success: boolean
+  message: string
+  destination: string
+  envelope_from: string
+  envelope_to: string[]
+  duration_ms: number
+}
+
+export interface ReplayResponse {
+  result: ReplayResult
+}
+
+export interface ReplayConfigResponse {
+  config: ReplayConfig
+}

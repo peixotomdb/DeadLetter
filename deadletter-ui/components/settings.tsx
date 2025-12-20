@@ -1,64 +1,81 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Card } from "@/components/ui/card"
+import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
-import { Info, Mail, RefreshCw, Database, Globe } from "lucide-react"
+import { Info, Mail, Database, Globe, RefreshCw } from "lucide-react"
+import { toast } from "sonner"
 
-type SettingsSection = "general" | "smtp" | "replay" | "storage" | "api"
+import type { HealthResponse, ReplayConfig } from "@/lib/api/types"
+import { updateReplayConfig } from "@/lib/api/client"
 
-interface ReplayConfig {
-  host: string
-  port: string
-  heloName: string
-  timeout: string
+const emptyReplay: ReplayConfig = {
+  enabled: false,
+  host: "localhost",
+  port: 1025,
+  helo: "deadletter",
+  timeout_seconds: 30,
 }
 
-export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const [activeSection, setActiveSection] = useState<SettingsSection>("general")
-  const [replayConfig, setReplayConfig] = useState<ReplayConfig>({
-    host: "localhost",
-    port: "2525",
-    heloName: "deadletter",
-    timeout: "30",
-  })
+type Section = "general" | "smtp" | "storage" | "api" | "replay"
 
-  // Load replay config from localStorage on mount
+type Props = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  health: HealthResponse | null
+  healthError: string | null
+  onRefreshHealth: () => void
+  emailCount: number
+}
+
+export function SettingsDialog({ open, onOpenChange, health, healthError, onRefreshHealth, emailCount }: Props) {
+  const [activeSection, setActiveSection] = useState<Section>("general")
+  const [draftReplay, setDraftReplay] = useState<ReplayConfig>(emptyReplay)
+  const [savingReplay, setSavingReplay] = useState(false)
+
+  const replayConfig = health?.replay.config ?? emptyReplay
+  const version = health?.version ?? "unknown"
+
   useEffect(() => {
-    const saved = localStorage.getItem("deadletter-replay-config")
-    if (saved) {
-      try {
-        setReplayConfig(JSON.parse(saved))
-      } catch (e) {
-        console.error("Failed to load replay config", e)
-      }
+    if (open) {
+      setDraftReplay(replayConfig)
     }
-  }, [])
+  }, [open, replayConfig])
 
-  // Save replay config to localStorage
-  const saveReplayConfig = () => {
-    localStorage.setItem("deadletter-replay-config", JSON.stringify(replayConfig))
+  const sections = useMemo(
+    () => [
+      { id: "general" as Section, label: "General", icon: Info },
+      { id: "smtp" as Section, label: "SMTP", icon: Mail },
+      { id: "storage" as Section, label: "Storage", icon: Database },
+      { id: "api" as Section, label: "API", icon: Globe },
+      { id: "replay" as Section, label: "Replay", icon: RefreshCw, important: true },
+    ],
+    [],
+  )
+
+  const handleReplaySave = async () => {
+    setSavingReplay(true)
+    try {
+      await updateReplayConfig(draftReplay)
+      toast.success("Replay settings saved")
+      onRefreshHealth()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save replay settings")
+    } finally {
+      setSavingReplay(false)
+    }
   }
-
-  const sections = [
-    { id: "general" as const, label: "General", icon: Info },
-    { id: "smtp" as const, label: "SMTP", icon: Mail },
-    { id: "replay" as const, label: "Replay", icon: RefreshCw, important: true },
-    { id: "storage" as const, label: "Storage", icon: Database },
-    { id: "api" as const, label: "API", icon: Globe },
-  ]
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-<DialogContent
-  className="max-w-none min-w-[95vw] sm:min-w-[90vw] md:min-w-[85vw] lg:min-w-[80vw] xl:min-w-[75vw] 2xl:min-w-[70vw] p-0 gap-0">
+      <DialogContent className="max-w-none min-w-[95vw] sm:min-w-[90vw] md:min-w-[85vw] lg:min-w-[80vw] xl:min-w-[75vw] 2xl:min-w-[70vw] p-0 gap-0">
         <div className="flex m-1 h-full">
-          {/* Sidebar */}
           <div className="w-60 border-r border-border bg-muted/30 p-4">
             <h3 className="text-sm font-semibold mb-3 px-2">Settings</h3>
             <nav className="space-y-1">
@@ -84,179 +101,91 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             </nav>
           </div>
 
-          {/* Content */}
           <ScrollArea className="flex-1">
-            <div className="p-6">
-              {/* General Section */}
+            <div className="p-6 space-y-6">
+              {healthError && <div className="text-sm text-destructive">{healthError}</div>}
+
               {activeSection === "general" && (
-                <div className="space-y-4">
+                <Card className="p-4 space-y-3">
                   <div>
-                    <h2 className="text-2xl font-semibold mb-1">General</h2>
-                    <p className="text-sm text-muted-foreground">Application information and environment</p>
+                    <h2 className="text-xl font-semibold">General</h2>
+                    <p className="text-sm text-muted-foreground">Application info reported by the backend</p>
                   </div>
-                  <Card className="p-4 space-y-4">
-                    <div className="space-y-2">
-                      <Label>Application Version</Label>
-                      <Input value="1.0.0" readOnly className="bg-muted" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Data Directory</Label>
-                      <Input value="./data" readOnly className="bg-muted font-mono text-sm" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Environment</Label>
-                      <Input value="development" readOnly className="bg-muted" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Build Time</Label>
-                      <Input value={new Date().toISOString()} readOnly className="bg-muted font-mono text-xs" />
-                    </div>
-                  </Card>
-                </div>
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <InfoField label="Version" value={version} />
+                    <InfoField label="Data directory" value={health?.storage.data_dir ?? "n/a"} mono />
+                    <InfoField label="HTTP API" value={health?.http.addr ?? "n/a"} mono />
+                    <InfoField label="SMTP" value={health?.smtp.addr ?? "n/a"} mono />
+                    <InfoField label="Captured emails" value={emailCount.toString()} />
+                  </div>
+                </Card>
               )}
 
-              {/* SMTP Section */}
               {activeSection === "smtp" && (
-                <div className="space-y-4">
-                  <div>
-                    <h2 className="text-2xl font-semibold mb-1">SMTP</h2>
-                    <p className="text-sm text-muted-foreground">How deadLetter receives emails</p>
-                  </div>
-                  <Card className="p-4 space-y-4">
-                    <div className="space-y-2">
-                      <Label>SMTP Listen Address</Label>
-                      <Input value="0.0.0.0" readOnly className="bg-muted font-mono" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>SMTP Port</Label>
-                      <Input value="1025" readOnly className="bg-muted font-mono" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Max Message Size</Label>
-                      <Input value="10 MB" readOnly className="bg-muted" />
-                      <p className="text-xs text-muted-foreground">Future configuration</p>
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Connection Timeout</Label>
-                      <Input value="60 seconds" readOnly className="bg-muted" />
-                      <p className="text-xs text-muted-foreground">Future configuration</p>
-                    </div>
-                  </Card>
-                </div>
+                <Card className="p-4 space-y-3">
+                  <h2 className="text-xl font-semibold">SMTP listener</h2>
+                  <InfoField label="Address" value={health?.smtp.addr ?? "n/a"} mono />
+                  <InfoField label="Status" value={health?.smtp.status ?? "unknown"} />
+                </Card>
               )}
 
-              {/* Replay Section - Editable */}
-              {activeSection === "replay" && (
-                <div className="space-y-4">
-                  <div>
-                    <h2 className="text-2xl font-semibold mb-1 flex items-center gap-2">
-                      Replay
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                      Configure default settings for email replay (saved locally)
-                    </p>
-                  </div>
-                  <Card className="p-4 space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="replay-host">Default Replay Host</Label>
-                      <Input
-                        id="replay-host"
-                        value={replayConfig.host}
-                        onChange={(e) => setReplayConfig({ ...replayConfig, host: e.target.value })}
-                        placeholder="localhost"
-                        className="font-mono"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="replay-port">Default Replay Port</Label>
-                      <Input
-                        id="replay-port"
-                        value={replayConfig.port}
-                        onChange={(e) => setReplayConfig({ ...replayConfig, port: e.target.value })}
-                        placeholder="2525"
-                        className="font-mono"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="helo-name">Default HELO Name</Label>
-                      <Input
-                        id="helo-name"
-                        value={replayConfig.heloName}
-                        onChange={(e) => setReplayConfig({ ...replayConfig, heloName: e.target.value })}
-                        placeholder="deadletter"
-                        className="font-mono"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="timeout">Timeout (seconds)</Label>
-                      <Input
-                        id="timeout"
-                        type="number"
-                        value={replayConfig.timeout}
-                        onChange={(e) => setReplayConfig({ ...replayConfig, timeout: e.target.value })}
-                        placeholder="30"
-                      />
-                    </div>
-                    <Button onClick={saveReplayConfig} className="w-full">
-                      Save Configuration
-                    </Button>
-                    <p className="text-xs text-muted-foreground">
-                      These settings are saved locally and will be used when replay functionality is implemented.
-                    </p>
-                  </Card>
-                </div>
-              )}
-
-              {/* Storage Section */}
               {activeSection === "storage" && (
-                <div className="space-y-4">
-                  <div>
-                    <h2 className="text-2xl font-semibold mb-1">Storage</h2>
-                    <p className="text-sm text-muted-foreground">Where and how emails are stored</p>
-                  </div>
-                  <Card className="p-4 space-y-4">
-                    <div className="space-y-2">
-                      <Label>Storage Path</Label>
-                      <Input value="./data/emails" readOnly className="bg-muted font-mono text-sm" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Emails Stored</Label>
-                      <Input value={`${mockEmails.length} messages`} readOnly className="bg-muted" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Disk Usage</Label>
-                      <Input value="2.4 MB" readOnly className="bg-muted" />
-                      <p className="text-xs text-muted-foreground">Approximate size</p>
-                    </div>
-                  </Card>
-                </div>
+                <Card className="p-4 space-y-3">
+                  <h2 className="text-xl font-semibold">Storage</h2>
+                  <InfoField label="Path" value={health?.storage.data_dir ?? "n/a"} mono />
+                  <p className="text-xs text-muted-foreground">Files live in daily folders with .eml/.json.</p>
+                </Card>
               )}
 
-              {/* API Section */}
               {activeSection === "api" && (
-                <div className="space-y-4">
+                <Card className="p-4 space-y-3">
+                  <h2 className="text-xl font-semibold">HTTP API</h2>
+                  <InfoField label="Address" value={health?.http.addr ?? "n/a"} mono />
+                  <InfoField label="Status" value={health?.http.status ?? "unknown"} />
+                </Card>
+              )}
+
+              {activeSection === "replay" && (
+                <Card className="p-4 space-y-4">
                   <div>
-                    <h2 className="text-2xl font-semibold mb-1">API</h2>
-                    <p className="text-sm text-muted-foreground">deadLetter API configuration and status</p>
+                    <h2 className="text-xl font-semibold flex items-center gap-2">Replay configuration</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Define how captured emails are resent to an external SMTP server. Changes are stored in the backend.
+                    </p>
                   </div>
-                  <Card className="p-4 space-y-4">
+                  <div className="flex items-center justify-between border rounded-md p-3">
+                    <div>
+                      <p className="text-sm font-medium">Replay enabled</p>
+                      <p className="text-xs text-muted-foreground">Backend must allow replay before any action is possible</p>
+                    </div>
+                    <Switch checked={draftReplay.enabled} onCheckedChange={(checked) => setDraftReplay({ ...draftReplay, enabled: checked })} />
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label>API Base URL</Label>
-                      <Input value="http://localhost:8025" readOnly className="bg-muted font-mono text-sm" />
+                      <Label>Host</Label>
+                      <Input value={draftReplay.host} onChange={(e) => setDraftReplay({ ...draftReplay, host: e.target.value })} className="font-mono" />
                     </div>
                     <div className="space-y-2">
-                      <Label>API Status</Label>
-                      <div className="flex items-center gap-2">
-                        <div className="h-2 w-2 rounded-full bg-green-500" />
-                        <span className="text-sm text-muted-foreground">Connected</span>
-                      </div>
+                      <Label>Port</Label>
+                      <Input type="number" value={draftReplay.port} onChange={(e) => setDraftReplay({ ...draftReplay, port: Number(e.target.value) })} />
                     </div>
                     <div className="space-y-2">
-                      <Label>Last Error</Label>
-                      <Input value="None" readOnly className="bg-muted text-muted-foreground" />
+                      <Label>HELO</Label>
+                      <Input value={draftReplay.helo} onChange={(e) => setDraftReplay({ ...draftReplay, helo: e.target.value })} className="font-mono" />
                     </div>
-                  </Card>
-                </div>
+                    <div className="space-y-2">
+                      <Label>Timeout (seconds)</Label>
+                      <Input
+                        type="number"
+                        value={draftReplay.timeout_seconds}
+                        onChange={(e) => setDraftReplay({ ...draftReplay, timeout_seconds: Number(e.target.value) })}
+                      />
+                    </div>
+                  </div>
+                  <Button onClick={handleReplaySave} disabled={savingReplay}>
+                    {savingReplay ? "Saving…" : "Save replay settings"}
+                  </Button>
+                </Card>
               )}
             </div>
           </ScrollArea>
@@ -266,5 +195,11 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   )
 }
 
-// Mock data reference
-const mockEmails = [{ id: "1" }, { id: "2" }, { id: "3" }, { id: "4" }, { id: "5" }]
+function InfoField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <div className={cn("text-sm", mono && "font-mono")}>{value}</div>
+    </div>
+  )
+}

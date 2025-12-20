@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { toast } from "sonner"
 import { formatDistanceToNow } from "date-fns"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -15,12 +16,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Clock, User, Inbox, Settings, RefreshCcw, Search, Filter, SortAsc } from "lucide-react"
+import { Clock, User, Inbox, Settings, RefreshCcw, Search, Filter, SortAsc, Repeat } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { SettingsDialog } from "@/components/settings"
-import { fetchEmailRaw, fetchEmails } from "@/lib/api/client"
-import type { EmailMetadata } from "@/lib/api/types"
+import { fetchEmailRaw, fetchEmails, fetchHealth, replayEmail } from "@/lib/api/client"
+import type { EmailMetadata, HealthResponse, ReplayResult } from "@/lib/api/types"
 
 export default function EmailClient() {
   const [emails, setEmails] = useState<EmailMetadata[]>([])
@@ -31,38 +32,29 @@ export default function EmailClient() {
   const [rawLoading, setRawLoading] = useState(false)
   const [listError, setListError] = useState<string | null>(null)
   const [rawError, setRawError] = useState<string | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
   const [filterStatus, setFilterStatus] = useState<"all" | "read" | "unread">("all")
   const [sortBy, setSortBy] = useState<"time" | "sender">("time")
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [health, setHealth] = useState<HealthResponse | null>(null)
+  const [healthError, setHealthError] = useState<string | null>(null)
+  const [replayLoading, setReplayLoading] = useState(false)
+  const [lastReplayResult, setLastReplayResult] = useState<ReplayResult | null>(null)
 
-  const filteredEmails = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-    let list = emails.filter((email) => {
-      const matchesQuery =
-        !query ||
-        email.from.toLowerCase().includes(query) ||
-        email.subject.toLowerCase().includes(query) ||
-        (email.to ?? []).some((address) => address.toLowerCase().includes(query))
+  const refreshHealth = useCallback(async () => {
+    try {
+      const data = await fetchHealth()
+      setHealth(data)
+      setHealthError(null)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "failed to load health"
+      setHealthError(message)
+    }
+  }, [])
 
-      const isRead = readIds.has(email.id)
-      const matchesFilter =
-        filterStatus === "all" || (filterStatus === "read" && isRead) || (filterStatus === "unread" && !isRead)
-
-      return matchesQuery && matchesFilter
-    })
-
-    list = list.sort((a, b) => {
-      if (sortBy === "sender") {
-        return (a.from || "").localeCompare(b.from || "")
-      }
-      const timeA = new Date(a.received_at).getTime()
-      const timeB = new Date(b.received_at).getTime()
-      return timeB - timeA
-    })
-
-    return list
-  }, [emails, readIds, searchQuery, filterStatus, sortBy])
+  useEffect(() => {
+    refreshHealth()
+  }, [refreshHealth])
 
   const loadEmails = useCallback(async () => {
     setListLoading(true)
@@ -138,6 +130,54 @@ export default function EmailClient() {
     }
   }, [selectedEmail?.id])
 
+  const filteredEmails = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
+
+    const list = emails.filter((email) => {
+      const matchesQuery =
+        !query ||
+        email.from.toLowerCase().includes(query) ||
+        email.subject.toLowerCase().includes(query) ||
+        (email.to ?? []).some((address) => address.toLowerCase().includes(query))
+
+      const isRead = readIds.has(email.id)
+      const matchesFilter =
+        filterStatus === "all" || (filterStatus === "read" && isRead) || (filterStatus === "unread" && !isRead)
+
+      return matchesQuery && matchesFilter
+    })
+
+    return list.sort((a, b) => {
+      if (sortBy === "sender") {
+        return (a.from || "").localeCompare(b.from || "")
+      }
+      const timeA = new Date(a.received_at).getTime()
+      const timeB = new Date(b.received_at).getTime()
+      return timeB - timeA
+    })
+  }, [emails, readIds, searchQuery, filterStatus, sortBy])
+
+  const handleReplay = async () => {
+    if (!selectedEmail) {
+      return
+    }
+    if (!health?.replay.config.enabled) {
+      toast.error("Replay is disabled in the backend settings")
+      return
+    }
+
+    setReplayLoading(true)
+    try {
+      const result = await replayEmail(selectedEmail.id)
+      setLastReplayResult(result)
+      toast.success(`Replayed email to ${result.destination}`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Replay failed")
+    } finally {
+      setReplayLoading(false)
+    }
+  }
+
   return (
     <div className="flex flex-col h-screen bg-background">
       <div className="h-16 border-b border-border flex items-center justify-between px-6">
@@ -154,7 +194,15 @@ export default function EmailClient() {
             Refresh
           </Button>
           <ThemeToggle />
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSettingsOpen(true)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => {
+              setSettingsOpen(true)
+              refreshHealth()
+            }}
+          >
             <Settings className="h-4 w-4" />
           </Button>
         </div>
@@ -281,9 +329,22 @@ export default function EmailClient() {
               <div className="p-6 border-b border-border">
                 <div className="flex items-start gap-4">
                   <div className="flex-1">
-                    <h2 className="text-2xl font-semibold text-foreground mb-3 text-balance">
-                      {selectedEmail.subject || "(no subject)"}
-                    </h2>
+                    <div className="flex items-center justify-between mb-3">
+                      <h2 className="text-2xl font-semibold text-foreground text-balance">
+                        {selectedEmail.subject || "(no subject)"}
+                      </h2>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleReplay}
+                          disabled={replayLoading || !health?.replay.config.enabled}
+                        >
+                          <Repeat className="h-4 w-4 mr-2" />
+                          Replay
+                        </Button>
+                      </div>
+                    </div>
                     <div className="flex flex-wrap gap-4 text-sm">
                       <div className="flex items-center gap-2">
                         <span className="text-muted-foreground">From:</span>
@@ -302,6 +363,14 @@ export default function EmailClient() {
                         <span className="text-muted-foreground">{formatTimestamp(selectedEmail.received_at)}</span>
                       </div>
                     </div>
+                    {lastReplayResult && lastReplayResult.id === selectedEmail.id && (
+                      <div className="mt-3 text-xs text-muted-foreground">
+                        Last replay: {lastReplayResult.success ? "success" : "failed"} to {lastReplayResult.destination}
+                      </div>
+                    )}
+                    {replayLoading && (
+                      <div className="mt-3 text-xs text-muted-foreground">Replaying…</div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -328,7 +397,14 @@ export default function EmailClient() {
         </div>
       </div>
 
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        health={health}
+        healthError={healthError}
+        onRefreshHealth={refreshHealth}
+        emailCount={emails.length}
+      />
     </div>
   )
 }

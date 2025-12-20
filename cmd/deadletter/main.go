@@ -6,7 +6,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/peixotomdb/deadletter/internal/config"
 	"github.com/peixotomdb/deadletter/internal/httpapi"
+	"github.com/peixotomdb/deadletter/internal/replay"
 	"github.com/peixotomdb/deadletter/internal/smtp"
 	"github.com/peixotomdb/deadletter/internal/storage"
 )
@@ -18,13 +20,31 @@ func main() {
 	httpAddr := flag.String("http-addr", ":8025", "HTTP API address")
 	dataDir := flag.String("data-dir", "data", "directory to store captured emails")
 	httpAllowOrigins := flag.String("http-allow-origins", "*", "comma-separated list of allowed CORS origins (use * for all)")
+	configPath := flag.String("config-path", "deadletter-config.json", "path to the JSON config file")
 	flag.Parse()
 
 	logger := log.New(os.Stdout, "", log.LstdFlags)
 	saver := &storage.Saver{Root: *dataDir}
 
+	cfgStore, err := config.NewStore(*configPath)
+	if err != nil {
+		logger.Fatalf("config: %v", err)
+	}
+
+	replaySvc := replay.NewService(saver, cfgStore, logger)
+
 	smtpServer := smtp.NewServer(*addr, logger, saver)
-	apiServer := httpapi.NewServer(*httpAddr, logger, saver, parseOrigins(*httpAllowOrigins))
+	apiServer := httpapi.NewServer(httpapi.Options{
+		Addr:          *httpAddr,
+		Logger:        logger,
+		Saver:         saver,
+		Origins:       parseOrigins(*httpAllowOrigins),
+		ConfigStore:   cfgStore,
+		ReplayService: replaySvc,
+		Version:       version,
+		DataDir:       saver.Root,
+		SMTPAddr:      *addr,
+	})
 
 	logger.Printf("deadletter %s data dir: %s", version, saver.Root)
 

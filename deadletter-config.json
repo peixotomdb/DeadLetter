@@ -1,0 +1,9 @@
+{
+  "replay": {
+    "enabled": true,
+    "host": "localhost",
+    "port": 1025,
+    "helo": "deadletter",
+    "timeout_seconds": 30
+  }
+}

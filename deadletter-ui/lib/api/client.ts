@@ -1,4 +1,12 @@
-import type { EmailListResponse, EmailMetadata, EmailResponse } from "./types"
+import type {
+  EmailListResponse,
+  EmailMetadata,
+  EmailResponse,
+  HealthResponse,
+  ReplayConfig,
+  ReplayConfigResponse,
+  ReplayResponse,
+} from "./types"
 
 const DEFAULT_BASE_URL = "http://localhost:8025"
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BASE_URL
@@ -39,4 +47,31 @@ export async function fetchEmailRaw(id: string): Promise<string> {
   }
 
   return await response.text()
+}
+
+export function fetchHealth(): Promise<HealthResponse> {
+  return requestJSON<HealthResponse>("/health")
+}
+
+export async function fetchReplayConfig(): Promise<ReplayConfig> {
+  const data = await requestJSON<ReplayConfigResponse>("/config/replay")
+  return data.config
+}
+
+export async function updateReplayConfig(config: Partial<ReplayConfig>): Promise<ReplayConfig> {
+  const data = await requestJSON<ReplayConfigResponse>("/config/replay", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(config),
+  })
+  return data.config
+}
+
+export async function replayEmail(id: string) {
+  const data = await requestJSON<ReplayResponse>("/replay", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  })
+  return data.result
 }
