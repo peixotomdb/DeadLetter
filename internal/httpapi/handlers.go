@@ -13,7 +13,7 @@ func (s *Server) handleListEmails(c *gin.Context) {
 	items := s.Index.List()
 	records := make([]EmailRecord, len(items))
 	for i, email := range items {
-		records[i] = s.toEmailRecord(email)
+		records[i] = s.toEmailRecord(email, false)
 	}
 	c.JSON(http.StatusOK, EmailListResponse{Items: records})
 }
@@ -26,7 +26,7 @@ func (s *Server) handleGetEmail(c *gin.Context) {
 	}
 
 	if email, ok := s.Index.Get(id); ok {
-		c.JSON(http.StatusOK, EmailResponse{Item: s.toEmailRecord(email)})
+		c.JSON(http.StatusOK, EmailResponse{Item: s.toEmailRecord(email, true)})
 		return
 	}
 
@@ -60,7 +60,7 @@ func (s *Server) respondError(c *gin.Context, status int, err error) {
 	c.AbortWithStatusJSON(status, ErrorResponse{Error: http.StatusText(status)})
 }
 
-func (s *Server) toEmailRecord(email *storage.Email) EmailRecord {
+func (s *Server) toEmailRecord(email *storage.Email, includeParsed bool) EmailRecord {
 	if email == nil {
 		return EmailRecord{}
 	}
@@ -82,11 +82,17 @@ func (s *Server) toEmailRecord(email *storage.Email) EmailRecord {
 	immutable := email.Immutable
 	immutable.Headers = headers
 
-	return EmailRecord{
+	record := EmailRecord{
 		Immutable: immutable,
 		State:     email.State,
 		Derived:   derived,
 	}
+
+	if includeParsed {
+		record.Parsed = email.Parsed
+	}
+
+	return record
 }
 
 func decodeMIMEHeader(value string) string {

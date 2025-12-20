@@ -18,6 +18,7 @@ import (
 type Email struct {
 	Immutable ImmutableMetadata `json:"immutable"`
 	State     EmailState        `json:"state"`
+	Parsed    ParsedEmail       `json:"parsed"`
 }
 
 // ImmutableMetadata never changes after creation.
@@ -48,6 +49,23 @@ type EmailState struct {
 	LastReplayed time.Time `json:"last_replayed"`
 	ReplayCount  int       `json:"replay_count"`
 	Flags        []string  `json:"flags"`
+}
+
+// ParsedEmail captures MIME parsing output.
+type ParsedEmail struct {
+	Headers map[string][]string `json:"headers"`
+	Bodies  []EmailBody         `json:"bodies"`
+	Errors  []string            `json:"errors,omitempty"`
+}
+
+// EmailBody describes a decoded MIME body.
+type EmailBody struct {
+	ContentType string `json:"content_type"`
+	Charset     string `json:"charset,omitempty"`
+	Content     string `json:"content"`
+	SizeBytes   int    `json:"size_bytes"`
+	Sanitized   bool   `json:"sanitized,omitempty"`
+	Error       string `json:"error,omitempty"`
 }
 
 // CleanupSummary describes the result of a retention cleanup.
@@ -96,6 +114,12 @@ func (s *Saver) Save(raw []byte) (*Email, error) {
 			Flags:     []string{},
 		},
 	}
+
+	parsed, parseErr := parseMIMEEmail(raw)
+	if parseErr != nil {
+		parsed.Errors = append(parsed.Errors, parseErr.Error())
+	}
+	email.Parsed = parsed
 
 	if err := s.writeEmail(email); err != nil {
 		return nil, err
@@ -180,6 +204,17 @@ func (s *Saver) loadEmail(path string) (*Email, error) {
 	var email Email
 	if err := json.Unmarshal(data, &email); err != nil {
 		return nil, err
+	}
+	if len(email.Parsed.Bodies) == 0 {
+		raw, readErr := os.ReadFile(email.Immutable.Paths.RawPath)
+		if readErr == nil {
+			parsed, parseErr := parseMIMEEmail(raw)
+			if parseErr != nil {
+				parsed.Errors = append(parsed.Errors, parseErr.Error())
+			}
+			email.Parsed = parsed
+			_ = s.writeEmail(&email)
+		}
 	}
 	return &email, nil
 }

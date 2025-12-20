@@ -7,6 +7,7 @@ type EmailRecord struct {
 	Immutable storage.ImmutableMetadata `json:"immutable"`
 	State     storage.EmailState        `json:"state"`
 	Derived   storage.DerivedInfo       `json:"derived"`
+	Parsed    storage.ParsedEmail       `json:"parsed,omitempty"`
 }
 
 // EmailResponse wraps a single email payload for the API.

@@ -50,7 +50,15 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command"
-import { API_BASE_URL, fetchEmailRaw, fetchEmails, fetchHealth, replayEmail, runRetentionCleanup } from "@/lib/api/client"
+import {
+  API_BASE_URL,
+  fetchEmailMetadata,
+  fetchEmailRaw,
+  fetchEmails,
+  fetchHealth,
+  replayEmail,
+  runRetentionCleanup,
+} from "@/lib/api/client"
 import { useSound } from "@/hooks/use-sound"
 import type { EmailRecord, HealthResponse, ReplayResult, ServerEvent } from "@/lib/api/types"
 
@@ -83,6 +91,7 @@ export default function EmailClient() {
     count: 0,
   })
   const [cleanupLoading, setCleanupLoading] = useState(false)
+  const [bodyView, setBodyView] = useState<"html" | "text" | "raw">("raw")
   const listViewportRef = useRef<HTMLDivElement>(null)
   const [listViewportHeight, setListViewportHeight] = useState(0)
   const [listScrollOffset, setListScrollOffset] = useState(0)
@@ -115,6 +124,34 @@ export default function EmailClient() {
       errorTimers.current.forEach((timer) => clearTimeout(timer))
     }
   }, [])
+
+  const filteredEmails = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
+    const list = emails.filter((email) => {
+      const from = email.immutable.envelope.from || ""
+      const subject = email.immutable.headers?.subject || ""
+      const recipients = email.immutable.envelope.to || []
+      const matchesQuery =
+        !query ||
+        from.toLowerCase().includes(query) ||
+        subject.toLowerCase().includes(query) ||
+        recipients.some((address) => address.toLowerCase().includes(query))
+      const isRead = readIds.has(email.immutable.id)
+      const matchesFilter =
+        filterStatus === "all" || (filterStatus === "read" && isRead) || (filterStatus === "unread" && !isRead)
+      return matchesQuery && matchesFilter
+    })
+    return list.sort((a, b) => {
+      if (sortBy === "sender") {
+        const fromA = a.immutable.envelope.from || ""
+        const fromB = b.immutable.envelope.from || ""
+        return fromA.localeCompare(fromB)
+      }
+      const timeA = new Date(a.immutable.received_at).getTime()
+      const timeB = new Date(b.immutable.received_at).getTime()
+      return timeB - timeA
+    })
+  }, [emails, readIds, searchQuery, filterStatus, sortBy])
 
   useEffect(() => {
     const viewport = listViewportRef.current
@@ -256,6 +293,33 @@ export default function EmailClient() {
     refreshHealth()
     loadEmails()
   }, [loadEmails, refreshHealth])
+
+  useEffect(() => {
+    if (!selectedEmail) {
+      return
+    }
+    if (selectedEmail.parsed?.bodies?.length) {
+      return
+    }
+    let ignore = false
+    const loadDetail = async () => {
+      try {
+        const detail = await fetchEmailMetadata(selectedEmail.immutable.id)
+        if (!ignore) {
+          setSelectedEmail(detail)
+          setEmails((prev) =>
+            prev.map((item) => (item.immutable.id === detail.immutable.id ? detail : item)),
+          )
+        }
+      } catch (error) {
+        console.warn("Failed to load parsed email", error)
+      }
+    }
+    loadDetail()
+    return () => {
+      ignore = true
+    }
+  }, [selectedEmail?.immutable.id])
 
   const handleServerEvent = useCallback(
     (evt: ServerEvent) => {
@@ -399,38 +463,6 @@ export default function EmailClient() {
     }
   }, [selectedEmail?.immutable.id])
 
-  const filteredEmails = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase()
-
-    const list = emails.filter((email) => {
-      const from = email.immutable.envelope.from || ""
-      const subject = email.immutable.headers?.subject || ""
-      const recipients = email.immutable.envelope.to || []
-      const matchesQuery =
-        !query ||
-        from.toLowerCase().includes(query) ||
-        subject.toLowerCase().includes(query) ||
-        recipients.some((address) => address.toLowerCase().includes(query))
-
-      const isRead = readIds.has(email.immutable.id)
-      const matchesFilter =
-        filterStatus === "all" || (filterStatus === "read" && isRead) || (filterStatus === "unread" && !isRead)
-
-      return matchesQuery && matchesFilter
-    })
-
-    return list.sort((a, b) => {
-      if (sortBy === "sender") {
-        const fromA = a.immutable.envelope.from || ""
-        const fromB = b.immutable.envelope.from || ""
-        return fromA.localeCompare(fromB)
-      }
-      const timeA = new Date(a.immutable.received_at).getTime()
-      const timeB = new Date(b.immutable.received_at).getTime()
-      return timeB - timeA
-    })
-  }, [emails, readIds, searchQuery, filterStatus, sortBy])
-
   const virtualizedList = useMemo(() => {
     const total = filteredEmails.length
     if (total === 0) {
@@ -445,7 +477,70 @@ export default function EmailClient() {
       paddingTop: startIndex * VIRTUAL_ROW_HEIGHT,
       paddingBottom: Math.max(0, (total - endIndex) * VIRTUAL_ROW_HEIGHT),
     }
-  }, [filteredEmails, listScrollOffset, listViewportHeight, VIRTUAL_OVERSCAN, VIRTUAL_ROW_HEIGHT])
+  }, [filteredEmails, listScrollOffset, listViewportHeight])
+
+  const htmlBody = useMemo(() => {
+    if (!selectedEmail?.parsed?.bodies) {
+      return undefined
+    }
+    return selectedEmail.parsed.bodies.find(
+      (body) => body.content_type?.toLowerCase().includes("text/html") && !body.error && body.content,
+    )
+  }, [selectedEmail?.parsed?.bodies])
+
+  const textBody = useMemo(() => {
+    if (!selectedEmail?.parsed?.bodies) {
+      return undefined
+    }
+    return selectedEmail.parsed.bodies.find(
+      (body) => body.content_type?.toLowerCase().includes("text/plain") && body.content && !body.error,
+    )
+  }, [selectedEmail?.parsed?.bodies])
+
+  useEffect(() => {
+    if (!selectedEmail) {
+      setBodyView("raw")
+      return
+    }
+    if (htmlBody) {
+      setBodyView("html")
+      return
+    }
+    if (textBody) {
+      setBodyView("text")
+      return
+    }
+    setBodyView("raw")
+  }, [selectedEmail?.immutable.id, htmlBody, textBody])
+
+  const bodyViewOptions = useMemo(
+    () => [
+      { id: "html" as const, label: "HTML", available: Boolean(htmlBody) },
+      { id: "text" as const, label: "Text", available: Boolean(textBody) },
+      { id: "raw" as const, label: "Raw", available: true },
+    ],
+    [htmlBody, textBody],
+  )
+
+  const htmlBodyError = useMemo(() => {
+    if (!selectedEmail?.parsed?.bodies) {
+      return undefined
+    }
+    const match = selectedEmail.parsed.bodies.find(
+      (body) => body.content_type?.toLowerCase().includes("text/html") && body.error,
+    )
+    return match?.error
+  }, [selectedEmail?.parsed?.bodies])
+
+  const textBodyError = useMemo(() => {
+    if (!selectedEmail?.parsed?.bodies) {
+      return undefined
+    }
+    const match = selectedEmail.parsed.bodies.find(
+      (body) => body.content_type?.toLowerCase().includes("text/plain") && body.error,
+    )
+    return match?.error
+  }, [selectedEmail?.parsed?.bodies])
 
   useEffect(() => {
     const totalHeight = filteredEmails.length * VIRTUAL_ROW_HEIGHT
@@ -970,6 +1065,51 @@ export default function EmailClient() {
               <ScrollArea className="flex-1">
                 <div className="p-6">
                   <Card className="p-6 space-y-4">
+                    <div className="flex flex-wrap gap-2">
+                      {bodyViewOptions.map((option) => (
+                        <Button
+                          key={option.id}
+                          variant={bodyView === option.id ? "secondary" : "ghost"}
+                          size="sm"
+                          disabled={!option.available && option.id !== "raw"}
+                          onClick={() => setBodyView(option.id)}
+                        >
+                          {option.label}
+                        </Button>
+                      ))}
+                    </div>
+                    <div className="rounded-md border border-border/60 bg-muted/30 p-4 text-sm leading-6 text-foreground">
+                      {bodyView === "html" ? (
+                        htmlBody ? (
+                          <iframe
+                            className="w-full rounded-md border border-border/60 bg-card"
+                            style={{ minHeight: 400 }}
+                            srcDoc={htmlBody.content}
+                            sandbox="allow-same-origin"
+                          />
+                        ) : htmlBodyError ? (
+                          <div className="text-sm text-destructive">{htmlBodyError}</div>
+                        ) : (
+                          <div className="text-sm text-muted-foreground">No HTML body detected.</div>
+                        )
+                      ) : bodyView === "text" ? (
+                        textBody ? (
+                          <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm">{textBody.content}</pre>
+                        ) : textBodyError ? (
+                          <div className="text-sm text-destructive">{textBodyError}</div>
+                        ) : (
+                          <div className="text-sm text-muted-foreground">No plain text body detected.</div>
+                        )
+                      ) : rawLoading ? (
+                        <div className="text-sm text-muted-foreground">Loading raw message…</div>
+                      ) : rawError ? (
+                        <div className="text-sm text-destructive">Failed to load raw email: {rawError}</div>
+                      ) : (
+                        <pre className="whitespace-pre-wrap text-xs sm:text-sm font-mono text-foreground">
+                          {rawContent || rawBody}
+                        </pre>
+                      )}
+                    </div>
                     {rawHeaders && (
                       <details className="text-sm space-y-2">
                         <summary className="cursor-pointer text-muted-foreground flex items-center gap-2">
@@ -980,13 +1120,6 @@ export default function EmailClient() {
                           {rawHeaders}
                         </pre>
                       </details>
-                    )}
-                    {rawLoading ? (
-                      <div className="text-sm text-muted-foreground">Loading raw message…</div>
-                    ) : rawError ? (
-                      <div className="text-sm text-destructive">Failed to load raw email: {rawError}</div>
-                    ) : (
-                      <pre className="whitespace-pre-wrap text-sm font-mono text-foreground">{rawContent || rawBody}</pre>
                     )}
                   </Card>
                 </div>

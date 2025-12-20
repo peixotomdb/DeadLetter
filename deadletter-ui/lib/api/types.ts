@@ -19,6 +19,22 @@ export interface EmailRecord {
     replay_count: number
     flags: string[]
   }
+  parsed?: ParsedEmail
+}
+
+export interface ParsedEmail {
+  headers: Record<string, string[]>
+  bodies: ParsedBody[]
+  errors?: string[]
+}
+
+export interface ParsedBody {
+  content_type: string
+  charset?: string
+  content: string
+  size_bytes: number
+  sanitized?: boolean
+  error?: string
 }
 
 export interface EmailListResponse {
