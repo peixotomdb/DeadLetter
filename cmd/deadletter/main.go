@@ -17,7 +17,7 @@ import (
 	"github.com/peixotomdb/deadletter/internal/storage"
 )
 
-const version = "v0.3-dev"
+const version = "v1.0"
 
 func main() {
 	addr := flag.String("addr", ":1025", "TCP address to listen on for SMTP")

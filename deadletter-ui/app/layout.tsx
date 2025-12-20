@@ -11,7 +11,6 @@ const _geistMono = Geist_Mono({ subsets: ["latin"] })
 export const metadata: Metadata = {
   title: "deadLetter - Email Testing for Developers",
   description: "A simple email client UI for developers to test email delivery and content",
-  generator: "v0.app",
   icons: {
     icon: [
       {

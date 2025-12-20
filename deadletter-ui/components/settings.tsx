@@ -88,14 +88,13 @@ export function SettingsDialog({
       { id: "smtp" as Section, label: "SMTP", icon: Mail },
       { id: "storage" as Section, label: "Storage", icon: Database },
       { id: "api" as Section, label: "API", icon: Globe },
-      { id: "replay" as Section, label: "Replay", icon: RefreshCw, important: true },
+      { id: "replay" as Section, label: "Replay", icon: RefreshCw },
       { id: "retention" as Section, label: "Retention", icon: Timer },
     ],
     [],
   )
   const retentionMultiplier = retentionUnitMultipliers[retentionUnit]
   const retentionInputValue = Math.max(1, Math.round(draftRetentionMinutes / retentionMultiplier))
-
   const handleReplaySave = async () => {
     setSavingReplay(true)
     try {
@@ -331,6 +330,7 @@ export function SettingsDialog({
                   </p>
                 </Card>
               )}
+
             </div>
           </ScrollArea>
         </div>
