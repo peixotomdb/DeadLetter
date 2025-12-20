@@ -39,7 +39,7 @@ func main() {
 	}
 
 	bus := events.NewBus()
-	replaySvc := replay.NewService(saver, index, cfgStore, logger)
+	replaySvc := replay.NewService(saver, index, cfgStore, logger, bus)
 
 	smtpServer := smtp.NewServer(*addr, logger, saver, index, bus)
 	apiServer := httpapi.NewServer(httpapi.Options{

@@ -123,3 +123,49 @@
     @apply bg-background text-foreground;
   }
 }
+
+@layer utilities {
+  .email-glow {
+    box-shadow: 0 0 0 1px color-mix(in oklch, var(--primary) 40%, transparent),
+      0 0 18px color-mix(in oklch, var(--primary) 35%, transparent);
+    animation: emailGlow 4s ease-out forwards;
+  }
+
+  .email-error {
+    animation: emailShake 0.25s ease-in-out 0s 3;
+    background-color: color-mix(in oklch, var(--destructive) 15%, transparent);
+  }
+}
+
+@keyframes emailGlow {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 60%, transparent),
+      0 0 0 0 color-mix(in oklch, var(--primary) 40%, transparent);
+  }
+  40% {
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--primary) 45%, transparent),
+      0 0 30px 8px color-mix(in oklch, var(--primary) 35%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 5%, transparent),
+      0 0 0 0 transparent;
+  }
+}
+
+@keyframes emailShake {
+  0% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}

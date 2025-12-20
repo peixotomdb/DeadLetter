@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { formatDistanceToNow } from "date-fns"
 import { Card } from "@/components/ui/card"
@@ -17,23 +17,40 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
+  Activity,
   Clock,
-  User,
-  Inbox,
-  Settings,
-  RefreshCcw,
-  Search,
-  Filter,
-  SortAsc,
-  Repeat,
+  Command as CommandIcon,
+  Copy,
   Download,
+  Filter,
+  Inbox,
+  Radio,
+  RefreshCcw,
+  Repeat,
+  Search,
+  Settings,
+  SortAsc,
+  Sparkles,
   TriangleAlert,
+  User,
+  Volume2,
+  VolumeX,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { SettingsDialog } from "@/components/settings"
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from "@/components/ui/command"
 import { API_BASE_URL, fetchEmailRaw, fetchEmails, fetchHealth, replayEmail } from "@/lib/api/client"
-import type { EmailRecord, HealthResponse, ReplayResult } from "@/lib/api/types"
+import { useSound } from "@/hooks/use-sound"
+import type { EmailRecord, HealthResponse, ReplayResult, ServerEvent } from "@/lib/api/types"
 
 export default function EmailClient() {
   const [emails, setEmails] = useState<EmailRecord[]>([])
@@ -52,6 +69,119 @@ export default function EmailClient() {
   const [healthError, setHealthError] = useState<string | null>(null)
   const [replayLoading, setReplayLoading] = useState(false)
   const [lastReplayResult, setLastReplayResult] = useState<ReplayResult | null>(null)
+  const [soundEnabled, setSoundEnabled] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
+  const [sseStatus, setSseStatus] = useState<"connecting" | "connected" | "reconnecting" | "offline">("connecting")
+  const [lastEventDescription, setLastEventDescription] = useState("Listening for events…")
+  const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set())
+  const [replayActiveIds, setReplayActiveIds] = useState<Set<string>>(new Set())
+  const [replayErrorIds, setReplayErrorIds] = useState<Set<string>>(new Set())
+  const [replayFailureStats, setReplayFailureStats] = useState<{ date: string; count: number }>({
+    date: new Date().toDateString(),
+    count: 0,
+  })
+  const highlightTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  const errorTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  const { playTick, playPop, playThud } = useSound(soundEnabled)
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return
+    }
+    const stored = window.localStorage.getItem("deadletter:sounds")
+    if (stored) {
+      setSoundEnabled(stored === "on")
+    }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return
+    }
+    window.localStorage.setItem("deadletter:sounds", soundEnabled ? "on" : "off")
+  }, [soundEnabled])
+
+  useEffect(() => {
+    return () => {
+      highlightTimers.current.forEach((timer) => clearTimeout(timer))
+      errorTimers.current.forEach((timer) => clearTimeout(timer))
+    }
+  }, [])
+
+  const markHighlight = useCallback((id: string, duration = 4500) => {
+    if (!id) {
+      return
+    }
+    setHighlightedIds((prev) => {
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
+    const timers = highlightTimers.current
+    const existing = timers.get(id)
+    if (existing) {
+      clearTimeout(existing)
+    }
+    const timeout = setTimeout(() => {
+      setHighlightedIds((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+      timers.delete(id)
+    }, duration)
+    timers.set(id, timeout)
+  }, [])
+
+  const setReplayActivity = useCallback((id: string, active: boolean) => {
+    if (!id) {
+      return
+    }
+    setReplayActiveIds((prev) => {
+      const next = new Set(prev)
+      if (active) {
+        next.add(id)
+      } else {
+        next.delete(id)
+      }
+      return next
+    })
+  }, [])
+
+  const flagReplayError = useCallback((id: string, duration = 900) => {
+    if (!id) {
+      return
+    }
+    setReplayErrorIds((prev) => {
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
+    const timers = errorTimers.current
+    const existing = timers.get(id)
+    if (existing) {
+      clearTimeout(existing)
+    }
+    const timeout = setTimeout(() => {
+      setReplayErrorIds((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+      timers.delete(id)
+    }, duration)
+    timers.set(id, timeout)
+  }, [])
+
+  const bumpReplayFailures = useCallback(() => {
+    const today = new Date().toDateString()
+    setReplayFailureStats((prev) => {
+      if (prev.date !== today) {
+        return { date: today, count: 1 }
+      }
+      return { date: today, count: prev.count + 1 }
+    })
+  }, [])
 
   const refreshHealth = useCallback(async () => {
     try {
@@ -94,21 +224,87 @@ export default function EmailClient() {
   useEffect(() => {
     refreshHealth()
     loadEmails()
-  }, [loadEmails])
+  }, [loadEmails, refreshHealth])
+
+  const handleServerEvent = useCallback(
+    (evt: ServerEvent) => {
+      if (!evt || !evt.type) {
+        return
+      }
+      const payload = (evt.payload ?? {}) as Record<string, unknown>
+      const id = typeof payload.id === "string" ? payload.id : undefined
+      switch (evt.type) {
+        case "email.received": {
+          const from = typeof payload.from === "string" ? payload.from : "unknown sender"
+          if (id) {
+            markHighlight(id)
+          }
+          setLastEventDescription(`New email from ${from}`)
+          playTick()
+          break
+        }
+        case "replay.started": {
+          if (id) {
+            setReplayActivity(id, true)
+          }
+          setLastEventDescription("Replay running…")
+          break
+        }
+        case "replay.completed": {
+          if (id) {
+            setReplayActivity(id, false)
+            markHighlight(id, 2500)
+          }
+          setLastEventDescription("Replay completed")
+          playPop()
+          break
+        }
+        case "replay.failed": {
+          if (id) {
+            setReplayActivity(id, false)
+            flagReplayError(id)
+          }
+          bumpReplayFailures()
+          const message = typeof payload.error === "string" ? payload.error : "Replay failed"
+          setLastEventDescription(message)
+          playThud()
+          break
+        }
+        default: {
+          setLastEventDescription(evt.type)
+        }
+      }
+    },
+    [bumpReplayFailures, flagReplayError, markHighlight, playPop, playThud, playTick, setReplayActivity],
+  )
 
   useEffect(() => {
+    setSseStatus("connecting")
     const source = new EventSource(`${API_BASE_URL}/events`)
-    source.onmessage = () => {
+    source.onopen = () => {
+      setSseStatus("connected")
+    }
+    source.onmessage = (event) => {
+      setSseStatus("connected")
+      try {
+        const parsed = JSON.parse(event.data) as ServerEvent
+        handleServerEvent(parsed)
+      } catch {
+        // ignore malformed payloads
+      }
       loadEmails()
       refreshHealth()
     }
     source.onerror = () => {
-      source.close()
+      setSseStatus("reconnecting")
+      setLastEventDescription("Reconnecting to event stream…")
     }
     return () => {
       source.close()
+      setSseStatus("offline")
+      setLastEventDescription("Event stream closed")
     }
-  }, [loadEmails, refreshHealth])
+  }, [handleServerEvent, loadEmails, refreshHealth])
 
   useEffect(() => {
     if (!selectedEmail) {
@@ -186,7 +382,108 @@ export default function EmailClient() {
     })
   }, [emails, readIds, searchQuery, filterStatus, sortBy])
 
-  const handleReplay = async () => {
+  const todaySummary = useMemo(() => {
+    const today = new Date()
+    let count = 0
+    let biggest = 0
+    emails.forEach((email) => {
+      const receivedAt = new Date(email.immutable.received_at)
+      if (isSameDay(receivedAt, today)) {
+        count += 1
+        if (email.immutable.size_bytes > biggest) {
+          biggest = email.immutable.size_bytes
+        }
+      }
+    })
+    return { count, biggest }
+  }, [emails])
+
+  const emailsToday = todaySummary.count
+  const biggestEmailToday = todaySummary.biggest ? formatBytes(todaySummary.biggest) : "0 KB"
+
+  const lastEmailAgo = useMemo(() => {
+    if (!emails.length) {
+      return "—"
+    }
+    const first = new Date(emails[0].immutable.received_at)
+    if (Number.isNaN(first.getTime())) {
+      return "unknown"
+    }
+    return formatDistanceToNow(first, { addSuffix: true })
+  }, [emails])
+
+  const inboxEmptyState = useMemo(() => {
+    if (listLoading && !emails.length) {
+      return {
+        title: `Listening on ${health?.smtp.addr ?? ":1025"}…`,
+        subtitle: "Waiting for the first message to drop.",
+      }
+    }
+    if (listError) {
+      return {
+        title: "Inbox jammed",
+        subtitle: listError,
+      }
+    }
+    if (!emails.length) {
+      if (sseStatus !== "connected") {
+        return { title: "SSE warming up…", subtitle: "Reconnecting to the backend stream." }
+      }
+      return {
+        title: "Waiting for your first mistake",
+        subtitle: "SMTP is quiet. For now.",
+      }
+    }
+    if (!filteredEmails.length) {
+      return {
+        title: "No matches",
+        subtitle: "Try a different search or reset your filters.",
+      }
+    }
+    return null
+  }, [emails.length, filteredEmails.length, health?.smtp.addr, listError, listLoading, sseStatus])
+
+  const detailEmptyState = useMemo(() => {
+    if (selectedEmail) {
+      return null
+    }
+    if (listLoading && !emails.length) {
+      return {
+        title: "Inbox is booting",
+        subtitle: "Hold tight while we wait for the first SMTP delivery.",
+      }
+    }
+    if (!emails.length) {
+      return {
+        title: "Listening mode",
+        subtitle: "Use sendEmail or your app to trigger the first message.",
+      }
+    }
+    return {
+      title: "No email selected",
+      subtitle: "Use j/k or click an item on the left to inspect it.",
+    }
+  }, [emails.length, listLoading, selectedEmail])
+
+  const moveSelection = useCallback(
+    (delta: number) => {
+      if (!filteredEmails.length) {
+        return
+      }
+      const currentIndex = filteredEmails.findIndex((email) => email.immutable.id === selectedEmail?.immutable.id)
+      let nextIndex = currentIndex === -1 ? 0 : currentIndex + delta
+      if (nextIndex < 0) {
+        nextIndex = 0
+      }
+      if (nextIndex > filteredEmails.length - 1) {
+        nextIndex = filteredEmails.length - 1
+      }
+      setSelectedEmail(filteredEmails[nextIndex])
+    },
+    [filteredEmails, selectedEmail?.immutable.id],
+  )
+
+  const handleReplay = useCallback(async () => {
     if (!selectedEmail) {
       return
     }
@@ -205,33 +502,93 @@ export default function EmailClient() {
     } finally {
       setReplayLoading(false)
     }
-  }
+  }, [health?.replay.config.enabled, selectedEmail])
 
   const { headers: rawHeaders, body: rawContent } = useMemo(() => splitRawSections(rawBody), [rawBody])
 
-  const handleDownload = (type: "eml" | "json") => {
-    if (!selectedEmail) return
+  const handleDownload = useCallback(
+    (type: "eml" | "json") => {
+      if (!selectedEmail) return
 
-    if (type === "eml") {
-      const blob = new Blob([rawBody], { type: "message/rfc822" })
+      if (type === "eml") {
+        const blob = new Blob([rawBody], { type: "message/rfc822" })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = `${selectedEmail.immutable.id}.eml`
+        a.click()
+        URL.revokeObjectURL(url)
+        return
+      }
+
+      const json = JSON.stringify(selectedEmail, null, 2)
+      const blob = new Blob([json], { type: "application/json" })
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      a.download = `${selectedEmail.immutable.id}.eml`
+      a.download = `${selectedEmail.immutable.id}.json`
       a.click()
       URL.revokeObjectURL(url)
-      return
-    }
+    },
+    [rawBody, selectedEmail],
+  )
 
-    const json = JSON.stringify(selectedEmail, null, 2)
-    const blob = new Blob([json], { type: "application/json" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = `${selectedEmail.immutable.id}.json`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const isEditable =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          target.closest("input, textarea, [contenteditable='true']"))
+
+      const key = event.key.toLowerCase()
+      if ((event.metaKey || event.ctrlKey) && key === "k") {
+        event.preventDefault()
+        setCommandOpen(true)
+        return
+      }
+      if (event.metaKey || event.ctrlKey || isEditable) {
+        return
+      }
+      if (commandOpen || settingsOpen) {
+        if (event.key === "Escape" && commandOpen) {
+          event.preventDefault()
+          setCommandOpen(false)
+        }
+        return
+      }
+      switch (key) {
+        case "j":
+          event.preventDefault()
+          moveSelection(1)
+          break
+        case "k":
+          event.preventDefault()
+          moveSelection(-1)
+          break
+        case "r":
+          event.preventDefault()
+          void handleReplay()
+          break
+        case "e":
+          event.preventDefault()
+          handleDownload(event.shiftKey ? "json" : "eml")
+          break
+        case "escape":
+          event.preventDefault()
+          setSelectedEmail(null)
+          break
+        default:
+          break
+      }
+    }
+    window.addEventListener("keydown", handler)
+    return () => {
+      window.removeEventListener("keydown", handler)
+    }
+  }, [commandOpen, handleDownload, handleReplay, moveSelection, settingsOpen])
 
   return (
     <div className="flex flex-col h-screen bg-background">
@@ -262,6 +619,14 @@ export default function EmailClient() {
           </Button>
         </div>
       </div>
+
+      <LiveStatusBar
+        smtpAddr={health?.smtp.addr ?? ""}
+        smtpStatus={health?.smtp.status ?? "unknown"}
+        sseStatus={sseStatus}
+        emailsToday={emailsToday}
+        lastEvent={lastEventDescription}
+      />
 
       <div className="flex flex-1 overflow-hidden">
         <div className="w-96 border-r border-border flex flex-col">
@@ -320,14 +685,16 @@ export default function EmailClient() {
 
           <ScrollArea className="flex-1 overflow-y-auto">
             <div className="p-2">
-              {listLoading && !emails.length && (
-                <div className="text-sm text-muted-foreground text-center py-8">Loading emails…</div>
-              )}
               {listError && (
                 <div className="text-sm text-destructive text-center py-2">Failed to load: {listError}</div>
               )}
-              {!listLoading && filteredEmails.length === 0 && (
-                <div className="text-sm text-muted-foreground text-center py-8">No emails found.</div>
+              {inboxEmptyState && (
+                <EmptyState
+                  compact
+                  icon={<Inbox className="h-5 w-5 text-muted-foreground" />}
+                  title={inboxEmptyState.title}
+                  subtitle={inboxEmptyState.subtitle}
+                />
               )}
               {filteredEmails.map((email) => {
                 const emailId = email.immutable.id
@@ -337,6 +704,9 @@ export default function EmailClient() {
                 const isSelected = selectedEmail?.immutable.id === emailId
                 const isRead = readIds.has(emailId)
                 const repeated = email.derived.repeated
+                const isFresh = highlightedIds.has(emailId)
+                const isReplaying = replayActiveIds.has(emailId)
+                const hasReplayError = replayErrorIds.has(emailId)
                 return (
                   <button
                     key={emailId}
@@ -346,6 +716,8 @@ export default function EmailClient() {
                       "hover:bg-accent/50",
                       isSelected ? "bg-accent border-transparent" : "border-transparent",
                       repeated && "border-destructive/40",
+                      isFresh && "email-glow animate-in fade-in slide-in-from-left-2 duration-200",
+                      hasReplayError && "email-error border-destructive/60",
                     )}
                   >
                     <div className="flex items-start gap-2 mb-1">
@@ -361,6 +733,7 @@ export default function EmailClient() {
                         </p>
                       </div>
                       {!isRead && <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0 mt-1.5" />}
+                      {isReplaying && <RefreshCcw className="h-3 w-3 text-primary animate-spin flex-shrink-0 mt-1" />}
                     </div>
                     <div className="flex items-center gap-2 mb-1">
                       <p
@@ -403,6 +776,7 @@ export default function EmailClient() {
                         <h2 className="text-2xl font-semibold text-foreground text-balance">
                           {selectedEmail.immutable.headers?.subject || "(no subject)"}
                         </h2>
+                        <CopyIconButton value={selectedEmail.immutable.headers?.subject} label="Copy subject" />
                         {selectedEmail.derived.repeated && (
                           <Badge variant="destructive" className="flex items-center gap-1">
                             <TriangleAlert className="h-3 w-3" />
@@ -439,17 +813,19 @@ export default function EmailClient() {
                     <div className="flex flex-wrap gap-4 text-sm">
                       <div className="flex items-center gap-2">
                         <span className="text-muted-foreground">From:</span>
-                        <code className="px-2 py-0.5 bg-muted rounded text-foreground font-mono text-xs">
-                          {selectedEmail.immutable.envelope.from || "unknown"}
-                        </code>
+                        <CopyPill value={selectedEmail.immutable.envelope.from} fallback="unknown" mono />
                       </div>
                       <div className="flex items-center gap-2">
                         <span className="text-muted-foreground">To:</span>
-                        <code className="px-2 py-0.5 bg-muted rounded text-foreground font-mono text-xs">
-                          {selectedEmail.immutable.envelope.to?.length
-                            ? selectedEmail.immutable.envelope.to.join(", ")
-                            : "unknown"}
-                        </code>
+                        <CopyPill
+                          value={
+                            selectedEmail.immutable.envelope.to?.length
+                              ? selectedEmail.immutable.envelope.to.join(", ")
+                              : ""
+                          }
+                          fallback="unknown"
+                          mono
+                        />
                       </div>
                       <div className="flex items-center gap-2 ml-auto">
                         <Clock className="h-3.5 w-3.5 text-muted-foreground" />
@@ -470,6 +846,15 @@ export default function EmailClient() {
                     {replayLoading && (
                       <div className="mt-3 text-xs text-muted-foreground">Replaying…</div>
                     )}
+                    <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                      <StatPill label="Last email" value={lastEmailAgo} />
+                      <StatPill label="Biggest today" value={biggestEmailToday} />
+                      <StatPill
+                        label="Replay fails"
+                        value={replayFailureStats.count.toString()}
+                        tone={replayFailureStats.count ? "warn" : "muted"}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -478,8 +863,11 @@ export default function EmailClient() {
                 <div className="p-6">
                   <Card className="p-6 space-y-4">
                     {rawHeaders && (
-                      <details className="text-sm">
-                        <summary className="cursor-pointer text-muted-foreground">Raw headers</summary>
+                      <details className="text-sm space-y-2">
+                        <summary className="cursor-pointer text-muted-foreground flex items-center gap-2">
+                          Raw headers
+                          <CopyIconButton value={rawHeaders} label="Copy raw headers" />
+                        </summary>
                         <pre className="mt-2 whitespace-pre-wrap text-xs font-mono text-muted-foreground">
                           {rawHeaders}
                         </pre>
@@ -497,9 +885,11 @@ export default function EmailClient() {
               </ScrollArea>
             </>
           ) : (
-            <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">
-              {listLoading ? "Waiting for emails…" : "No email selected."}
-            </div>
+            <EmptyState
+              icon={<CommandIcon className="h-8 w-8 text-muted-foreground" />}
+              title={detailEmptyState?.title ?? "Nothing selected"}
+              subtitle={detailEmptyState?.subtitle ?? "Pick an email to start reading."}
+            />
           )}
         </div>
       </div>
@@ -511,8 +901,277 @@ export default function EmailClient() {
         healthError={healthError}
         onRefreshHealth={refreshHealth}
         emailCount={emails.length}
+        soundEnabled={soundEnabled}
+        onToggleSound={setSoundEnabled}
       />
+
+      <CommandDialog open={commandOpen} onOpenChange={setCommandOpen}>
+        <CommandInput placeholder="Type a command..." />
+        <CommandList>
+          <CommandEmpty>No commands found.</CommandEmpty>
+          <CommandGroup heading="Inbox">
+            <CommandItem
+              value="refresh"
+              onSelect={() => {
+                loadEmails()
+                setCommandOpen(false)
+              }}
+            >
+              <RefreshCcw className="mr-2 h-4 w-4" />
+              Refresh inbox
+              <CommandShortcut>R</CommandShortcut>
+            </CommandItem>
+            <CommandItem
+              value="replay"
+              disabled={!selectedEmail || !health?.replay.config.enabled}
+              onSelect={() => {
+                void handleReplay()
+                setCommandOpen(false)
+              }}
+            >
+              <Repeat className="mr-2 h-4 w-4" />
+              Replay selected
+              <CommandShortcut>⇧R</CommandShortcut>
+            </CommandItem>
+          </CommandGroup>
+          <CommandGroup heading="Export">
+            <CommandItem
+              value="export-eml"
+              disabled={!selectedEmail}
+              onSelect={() => {
+                handleDownload("eml")
+                setCommandOpen(false)
+              }}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Export raw (.eml)
+              <CommandShortcut>E</CommandShortcut>
+            </CommandItem>
+            <CommandItem
+              value="export-json"
+              disabled={!selectedEmail}
+              onSelect={() => {
+                handleDownload("json")
+                setCommandOpen(false)
+              }}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Export metadata (.json)
+              <CommandShortcut>⇧E</CommandShortcut>
+            </CommandItem>
+          </CommandGroup>
+          <CommandGroup heading="Preferences">
+            <CommandItem
+              value="toggle-sound"
+              onSelect={() => {
+                setSoundEnabled((prev) => !prev)
+                setCommandOpen(false)
+              }}
+            >
+              {soundEnabled ? (
+                <VolumeX className="mr-2 h-4 w-4" />
+              ) : (
+                <Volume2 className="mr-2 h-4 w-4" />
+              )}
+              {soundEnabled ? "Mute sounds" : "Enable sounds"}
+            </CommandItem>
+            <CommandItem
+              value="open-settings"
+              onSelect={() => {
+                setSettingsOpen(true)
+                setCommandOpen(false)
+              }}
+            >
+              <Settings className="mr-2 h-4 w-4" />
+              Open settings
+              <CommandShortcut>⌘,</CommandShortcut>
+            </CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
     </div>
+  )
+}
+
+type StatusTone = "ok" | "warn" | "muted"
+
+type LiveStatusBarProps = {
+  smtpAddr: string
+  smtpStatus: string
+  sseStatus: "connecting" | "connected" | "reconnecting" | "offline"
+  emailsToday: number
+  lastEvent: string
+}
+
+function LiveStatusBar({ smtpAddr, smtpStatus, sseStatus, emailsToday, lastEvent }: LiveStatusBarProps) {
+  const sseTone: StatusTone =
+    sseStatus === "connected" ? "ok" : sseStatus === "reconnecting" ? "warn" : "muted"
+  const smtpTone: StatusTone = smtpStatus === "listening" ? "ok" : "warn"
+  const todayTone: StatusTone = emailsToday > 0 ? "ok" : "muted"
+  return (
+    <div className="h-9 border-b border-border bg-muted/40 px-6 flex items-center gap-3 text-[11px]">
+      <StatusChip icon={Inbox} label="SMTP" value={`${smtpStatus} @ ${smtpAddr || "unknown"}`} tone={smtpTone} />
+      <StatusChip icon={Radio} label="SSE" value={formatSseStatus(sseStatus)} tone={sseTone} />
+      <StatusChip
+        icon={Activity}
+        label="Today"
+        value={`${emailsToday} ${emailsToday === 1 ? "email" : "emails"}`}
+        tone={todayTone}
+      />
+      <div className="ml-auto flex items-center gap-2 min-w-0 text-muted-foreground">
+        <Sparkles className="h-3.5 w-3.5 flex-shrink-0" />
+        <span className="truncate">{lastEvent}</span>
+      </div>
+    </div>
+  )
+}
+
+type StatusChipProps = {
+  icon: ComponentType<{ className?: string }>
+  label: string
+  value: string
+  tone?: StatusTone
+}
+
+function StatusChip({ icon: Icon, label, value, tone = "muted" }: StatusChipProps) {
+  const toneClass =
+    tone === "ok" ? "text-emerald-500" : tone === "warn" ? "text-amber-500" : "text-muted-foreground"
+  return (
+    <div className="rounded-full bg-background/70 px-3 py-1 flex items-center gap-2">
+      <Icon className={cn("h-3.5 w-3.5", toneClass)} />
+      <span className="uppercase tracking-wide text-[10px] text-muted-foreground">{label}</span>
+      <span className="text-foreground font-medium text-[11px]">{value}</span>
+    </div>
+  )
+}
+
+type StatPillProps = {
+  label: string
+  value: string
+  tone?: StatusTone
+}
+
+function StatPill({ label, value, tone = "muted" }: StatPillProps) {
+  const valueClass =
+    tone === "ok" ? "text-emerald-500" : tone === "warn" ? "text-amber-500" : "text-foreground"
+  return (
+    <div className="rounded-md border border-border/60 bg-background/70 p-2 flex flex-col gap-1">
+      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className={cn("text-sm font-semibold", valueClass)}>{value}</span>
+    </div>
+  )
+}
+
+type EmptyStateProps = {
+  title: string
+  subtitle: string
+  icon?: ReactNode
+  compact?: boolean
+}
+
+function EmptyState({ title, subtitle, icon, compact }: EmptyStateProps) {
+  return (
+    <div
+      className={cn(
+        "text-muted-foreground flex flex-col items-center text-center",
+        compact ? "py-6 px-3 gap-1" : "flex-1 justify-center gap-2 px-6",
+      )}
+    >
+      {icon}
+      <p className="text-sm font-semibold text-foreground">{title}</p>
+      <p className="text-xs text-muted-foreground max-w-xs">{subtitle}</p>
+    </div>
+  )
+}
+
+type CopyPillProps = {
+  value?: string
+  fallback?: string
+  mono?: boolean
+}
+
+function CopyPill({ value, fallback = "unknown", mono }: CopyPillProps) {
+  const [copied, setCopied] = useState(false)
+  const hasValue = Boolean(value && value.trim())
+  const display = hasValue ? value ?? "" : fallback
+
+  const handleCopy = async () => {
+    if (!hasValue || !value) {
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1200)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      disabled={!hasValue}
+      className={cn(
+        "group inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/80 px-2 py-0.5 text-[11px]",
+        "transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
+        mono && "font-mono",
+      )}
+    >
+      <span className="truncate max-w-[180px]">{display}</span>
+      <Copy className="h-3 w-3 text-muted-foreground group-hover:text-foreground" />
+      <span
+        className={cn(
+          "text-[10px] text-muted-foreground transition-opacity",
+          copied ? "opacity-100 text-emerald-500" : "opacity-0 group-hover:opacity-100",
+        )}
+      >
+        {copied ? "copied" : "copy"}
+      </span>
+    </button>
+  )
+}
+
+type CopyIconButtonProps = {
+  value?: string
+  label: string
+}
+
+function CopyIconButton({ value, label }: CopyIconButtonProps) {
+  const [copied, setCopied] = useState(false)
+  const hasValue = Boolean(value && value.trim())
+  const handleCopy = async () => {
+    if (!hasValue || !value) {
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1200)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      disabled={!hasValue}
+      className="group relative inline-flex h-7 w-7 items-center justify-center rounded-full border border-border/70 text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+    >
+      <Copy className="h-3.5 w-3.5" />
+      <span className="sr-only">{label}</span>
+      <span
+        className={cn(
+          "pointer-events-none absolute -bottom-4 text-[10px] text-muted-foreground transition-opacity",
+          copied ? "opacity-100 text-emerald-500" : "opacity-0 group-hover:opacity-100",
+        )}
+      >
+        {copied ? "copied" : "copy"}
+      </span>
+    </button>
   )
 }
 
@@ -542,5 +1201,29 @@ function splitRawSections(raw: string) {
   return {
     headers: normalized.slice(0, index),
     body: normalized.slice(index + separator.length).replace(/\n/g, "\n"),
+  }
+}
+
+function isSameDay(a: Date, b: Date) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+}
+
+function formatBytes(bytes: number) {
+  if (!bytes) {
+    return "0 KB"
+  }
+  return `${(bytes / 1024).toFixed(1)} KB`
+}
+
+function formatSseStatus(status: "connecting" | "connected" | "reconnecting" | "offline") {
+  switch (status) {
+    case "connected":
+      return "connected"
+    case "reconnecting":
+      return "reconnecting…"
+    case "offline":
+      return "offline"
+    default:
+      return "connecting…"
   }
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/peixotomdb/deadletter/internal/config"
+	"github.com/peixotomdb/deadletter/internal/events"
 	"github.com/peixotomdb/deadletter/internal/storage"
 )
 
@@ -32,20 +33,33 @@ type Service struct {
 	index  *storage.Index
 	config *config.Store
 	logger *log.Logger
+	events *events.Bus
 }
 
 // NewService builds a replay Service.
-func NewService(saver *storage.Saver, index *storage.Index, cfg *config.Store, logger *log.Logger) *Service {
+func NewService(saver *storage.Saver, index *storage.Index, cfg *config.Store, logger *log.Logger, bus *events.Bus) *Service {
 	return &Service{
 		saver:  saver,
 		index:  index,
 		config: cfg,
 		logger: logger,
+		events: bus,
 	}
 }
 
 // Replay sends the stored email to the configured destination.
-func (s *Service) Replay(ctx context.Context, id string) (*Result, error) {
+func (s *Service) Replay(ctx context.Context, id string) (result *Result, err error) {
+	var destination string
+	defer func() {
+		if err != nil {
+			s.publishEvent("replay.failed", map[string]interface{}{
+				"id":          id,
+				"destination": destination,
+				"error":       err.Error(),
+			})
+		}
+	}()
+
 	cfg := s.config.Replay()
 	if !cfg.Enabled {
 		return nil, fmt.Errorf("replay disabled")
@@ -73,7 +87,13 @@ func (s *Service) Replay(ctx context.Context, id string) (*Result, error) {
 	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
+	destination = addr
 	timeout := time.Duration(cfg.TimeoutSeconds) * time.Second
+
+	s.publishEvent("replay.started", map[string]interface{}{
+		"id":          id,
+		"destination": destination,
+	})
 
 	dialer := &net.Dialer{Timeout: timeout}
 	start := time.Now()
@@ -123,7 +143,7 @@ func (s *Service) Replay(ctx context.Context, id string) (*Result, error) {
 
 	s.logger.Printf("[deadletter] replayed email %s to %s", id, addr)
 
-	result := &Result{
+	result = &Result{
 		ID:           id,
 		Success:      true,
 		Message:      "replay completed",
@@ -132,6 +152,11 @@ func (s *Service) Replay(ctx context.Context, id string) (*Result, error) {
 		EnvelopeTo:   recipients,
 		DurationMs:   duration,
 	}
+	s.publishEvent("replay.completed", map[string]interface{}{
+		"id":          id,
+		"destination": destination,
+		"duration_ms": duration,
+	})
 
 	email.State.ReplayCount++
 	email.State.LastReplayed = time.Now().UTC()
@@ -140,6 +165,17 @@ func (s *Service) Replay(ctx context.Context, id string) (*Result, error) {
 	}
 
 	return result, nil
+}
+
+func (s *Service) publishEvent(eventType string, payload map[string]interface{}) {
+	if s.events == nil {
+		return
+	}
+	s.events.Publish(events.Event{
+		Type:      eventType,
+		Timestamp: time.Now().UTC(),
+		Payload:   payload,
+	})
 }
 
 func parseAddress(raw string) (string, error) {

@@ -69,3 +69,9 @@ export interface ReplayResponse {
 export interface ReplayConfigResponse {
   config: ReplayConfig
 }
+
+export interface ServerEvent {
+  type: string
+  timestamp: string
+  payload?: Record<string, unknown>
+}

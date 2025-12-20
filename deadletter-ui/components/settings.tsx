@@ -32,9 +32,20 @@ type Props = {
   healthError: string | null
   onRefreshHealth: () => void
   emailCount: number
+  soundEnabled: boolean
+  onToggleSound: (enabled: boolean) => void
 }
 
-export function SettingsDialog({ open, onOpenChange, health, healthError, onRefreshHealth, emailCount }: Props) {
+export function SettingsDialog({
+  open,
+  onOpenChange,
+  health,
+  healthError,
+  onRefreshHealth,
+  emailCount,
+  soundEnabled,
+  onToggleSound,
+}: Props) {
   const [activeSection, setActiveSection] = useState<Section>("general")
   const [draftReplay, setDraftReplay] = useState<ReplayConfig>(emptyReplay)
   const [savingReplay, setSavingReplay] = useState(false)
@@ -119,6 +130,13 @@ export function SettingsDialog({ open, onOpenChange, health, healthError, onRefr
                     <InfoField label="SMTP" value={health?.smtp.addr ?? "n/a"} mono />
                     <InfoField label="Captured emails" value={emailCount.toString()} />
                     <InfoField label="Total bytes" value={`${health?.metrics.total_bytes ?? 0}`} />
+                  </div>
+                  <div className="flex items-center justify-between border rounded-md p-3">
+                    <div>
+                      <p className="text-sm font-medium">Sound feedback</p>
+                      <p className="text-xs text-muted-foreground">Tiny ticks/pops when new events arrive.</p>
+                    </div>
+                    <Switch checked={soundEnabled} onCheckedChange={onToggleSound} />
                   </div>
                   {health?.timeline?.length ? (
                     <div className="space-y-1 text-sm">
