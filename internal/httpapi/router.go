@@ -49,5 +49,7 @@ func (s *Server) buildRouter() *gin.Engine {
 	router.POST("/retention/cleanup", s.handleRunCleanup)
 	router.POST("/retention/cleanup/all", s.handleRunCleanupAll)
 
+	s.attachUIRoutes(router)
+
 	return router
 }

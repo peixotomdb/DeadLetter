@@ -253,21 +253,29 @@ export function InboxPanel({
                   <button
                     key={emailId}
                     onClick={() => onSelectEmail(email)}
+                    aria-current={isSelected ? "true" : undefined}
                     className={cn(
-                      "group mb-2 w-full rounded-xl border px-3 py-3 text-left transition-all",
+                      "relative group mb-2 w-full rounded-xl border px-3 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
                       isSelected
-                        ? "border-accent/60 bg-accent/10 shadow-sm"
+                        ? "border-primary/70 bg-primary/10 shadow-sm ring-2 ring-primary/50"
                         : "border-border/40 bg-background/70 hover:border-border/70 hover:bg-muted/40",
                       repeated && "border-destructive/40",
                       isFresh && "email-glow animate-in fade-in slide-in-from-left-2 duration-200",
                       hasReplayError && "email-error border-destructive/60",
                     )}
                   >
+                    {isSelected && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1/2 -translate-y-1/2 h-16 w-1 rounded-full bg-primary"
+                      />
+                    )}
                     <div className="flex items-start gap-3">
                       <div
                         className={cn(
                           "flex h-10 w-10 items-center justify-center rounded-full bg-muted text-xs font-semibold uppercase text-foreground/80",
                           isFresh && "ring-2 ring-accent/60",
+                          isSelected && "ring-2 ring-primary/50",
                         )}
                       >
                         {initials}

@@ -12,11 +12,33 @@ import type {
   RetentionConfigResponse,
 } from "./types"
 
-export const DEFAULT_API_BASE_URL = "http://localhost:8025"
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_API_BASE_URL
+const FALLBACK_API_BASE_URL = "http://localhost:8025"
+
+function resolveApiBaseUrl(): string {
+  const env = process.env.NEXT_PUBLIC_API_BASE_URL
+  if (env && env.trim().length > 0) {
+    return env
+  }
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin
+  }
+  return FALLBACK_API_BASE_URL
+}
+
+function buildApiUrl(path: string): string {
+  const base = resolveApiBaseUrl()
+  if (!base || base === "/") {
+    return path
+  }
+  return `${base.replace(/\/$/, "")}${path}`
+}
+
+export function getApiBaseUrl(): string {
+  return resolveApiBaseUrl()
+}
 
 async function requestJSON<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(buildApiUrl(path), {
     cache: "no-store",
     ...init,
     headers: {
@@ -44,7 +66,7 @@ export async function fetchEmailMetadata(id: string): Promise<EmailRecord> {
 }
 
 export async function fetchEmailRaw(id: string): Promise<string> {
-  const response = await fetch(`${API_BASE_URL}/emails/${id}/raw`, { cache: "no-store" })
+  const response = await fetch(buildApiUrl(`/emails/${id}/raw`), { cache: "no-store" })
   if (!response.ok) {
     const text = await response.text()
     throw new Error(`HTTP ${response.status}: ${text || response.statusText}`)

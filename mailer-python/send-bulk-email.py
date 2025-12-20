@@ -98,7 +98,7 @@ def smtp_worker(recipients: list[str], html_template: str) -> int:
 def main():
     start = time.perf_counter()
 
-    html_template = load_html_template("template.html")
+    html_template = load_html_template("hard-template.html")
     recipients = load_recipients_csv("recipients.csv")
 
     chunks = [
