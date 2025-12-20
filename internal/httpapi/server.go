@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/peixotomdb/deadletter/internal/config"
+	"github.com/peixotomdb/deadletter/internal/events"
 	"github.com/peixotomdb/deadletter/internal/replay"
 	"github.com/peixotomdb/deadletter/internal/storage"
 )
@@ -15,6 +16,7 @@ type Server struct {
 	Logger        *log.Logger
 	Saver         *storage.Saver
 	Index         *storage.Index
+	Events        *events.Bus
 	Origins       []string
 	ConfigStore   *config.Store
 	ReplayService *replay.Service
@@ -30,6 +32,7 @@ type Options struct {
 	Logger        *log.Logger
 	Saver         *storage.Saver
 	Index         *storage.Index
+	Events        *events.Bus
 	Origins       []string
 	ConfigStore   *config.Store
 	ReplayService *replay.Service
@@ -55,6 +58,7 @@ func NewServer(opts Options) *Server {
 		Logger:        logger,
 		Saver:         opts.Saver,
 		Index:         opts.Index,
+		Events:        opts.Events,
 		Origins:       opts.Origins,
 		ConfigStore:   opts.ConfigStore,
 		ReplayService: opts.ReplayService,

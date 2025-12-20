@@ -32,7 +32,7 @@ import {
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { SettingsDialog } from "@/components/settings"
-import { fetchEmailRaw, fetchEmails, fetchHealth, replayEmail } from "@/lib/api/client"
+import { API_BASE_URL, fetchEmailRaw, fetchEmails, fetchHealth, replayEmail } from "@/lib/api/client"
 import type { EmailRecord, HealthResponse, ReplayResult } from "@/lib/api/types"
 
 export default function EmailClient() {
@@ -64,10 +64,6 @@ export default function EmailClient() {
     }
   }, [])
 
-  useEffect(() => {
-    refreshHealth()
-  }, [refreshHealth])
-
   const loadEmails = useCallback(async () => {
     setListLoading(true)
     setListError(null)
@@ -96,8 +92,23 @@ export default function EmailClient() {
   }, [])
 
   useEffect(() => {
+    refreshHealth()
     loadEmails()
   }, [loadEmails])
+
+  useEffect(() => {
+    const source = new EventSource(`${API_BASE_URL}/events`)
+    source.onmessage = () => {
+      loadEmails()
+      refreshHealth()
+    }
+    source.onerror = () => {
+      source.close()
+    }
+    return () => {
+      source.close()
+    }
+  }, [loadEmails, refreshHealth])
 
   useEffect(() => {
     if (!selectedEmail) {

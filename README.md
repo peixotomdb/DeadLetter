@@ -28,6 +28,7 @@ go run ./cmd/deadletter \
 | `GET /config/replay` | Read the current replay configuration |
 | `PUT /config/replay` | Update replay config (`enabled`, `host`, `port`, `helo`, `timeout_seconds`) |
 | `POST /replay` | Re-send a captured email using the stored replay config (`{ "id": "..." }`) |
+| `GET /events` | Server-Sent Events stream with lightweight backend notifications |
 
 Replay is disabled by default. Enable it via `PUT /config/replay` (or by editing the config file), confirm the destination, and then trigger `POST /replay` for the target email. Each replay attempt logs to stdout and the HTTP response includes success/failure details, while the in-memory index updates the replay counters.
 

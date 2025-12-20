@@ -6,7 +6,9 @@ import (
 	"log"
 	"net"
 	"strings"
+	"time"
 
+	"github.com/peixotomdb/deadletter/internal/events"
 	"github.com/peixotomdb/deadletter/internal/storage"
 )
 
@@ -20,13 +22,14 @@ type session struct {
 	logger *log.Logger
 	saver  *storage.Saver
 	index  *storage.Index
+	events *events.Bus
 
 	inData bool
 	size   int
 	data   bytes.Buffer
 }
 
-func newSession(conn net.Conn, logger *log.Logger, saver *storage.Saver, index *storage.Index) *session {
+func newSession(conn net.Conn, logger *log.Logger, saver *storage.Saver, index *storage.Index, bus *events.Bus) *session {
 	return &session{
 		conn:   conn,
 		reader: bufio.NewReader(conn),
@@ -34,6 +37,7 @@ func newSession(conn net.Conn, logger *log.Logger, saver *storage.Saver, index *
 		logger: logger,
 		saver:  saver,
 		index:  index,
+		events: bus,
 	}
 }
 
@@ -111,9 +115,11 @@ func (s *session) finishData() {
 	s.inData = false
 	s.write("250 Message accepted\r\n")
 
+	var email *storage.Email
 	if s.saver != nil {
 		msg := append([]byte(nil), s.data.Bytes()...)
-		email, err := s.saver.Save(msg)
+		var err error
+		email, err = s.saver.Save(msg)
 		if err != nil {
 			s.logger.Printf("[deadletter] failed to persist email: %v", err)
 		} else if email != nil {
@@ -125,5 +131,20 @@ func (s *session) finishData() {
 	}
 
 	s.logger.Printf("[deadletter] received email (%d bytes)", s.size)
+
+	if s.events != nil && email != nil {
+		derived := storage.DerivedInfo{}
+		if s.index != nil {
+			derived = s.index.DerivedInfoFor(email.Immutable.ID)
+		}
+		payload := map[string]interface{}{
+			"id":       email.Immutable.ID,
+			"from":     email.Immutable.Envelope.From,
+			"subject":  email.Immutable.Headers["subject"],
+			"repeated": derived.Repeated,
+		}
+		s.events.Publish(events.Event{Type: "email.received", Timestamp: time.Now().UTC(), Payload: payload})
+	}
+
 	s.size = 0
 }

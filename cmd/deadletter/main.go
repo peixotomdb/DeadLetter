@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/peixotomdb/deadletter/internal/config"
+	"github.com/peixotomdb/deadletter/internal/events"
 	"github.com/peixotomdb/deadletter/internal/httpapi"
 	"github.com/peixotomdb/deadletter/internal/replay"
 	"github.com/peixotomdb/deadletter/internal/smtp"
@@ -37,14 +38,16 @@ func main() {
 		logger.Fatalf("config: %v", err)
 	}
 
+	bus := events.NewBus()
 	replaySvc := replay.NewService(saver, index, cfgStore, logger)
 
-	smtpServer := smtp.NewServer(*addr, logger, saver, index)
+	smtpServer := smtp.NewServer(*addr, logger, saver, index, bus)
 	apiServer := httpapi.NewServer(httpapi.Options{
 		Addr:          *httpAddr,
 		Logger:        logger,
 		Saver:         saver,
 		Index:         index,
+		Events:        bus,
 		Origins:       parseOrigins(*httpAllowOrigins),
 		ConfigStore:   cfgStore,
 		ReplayService: replaySvc,
