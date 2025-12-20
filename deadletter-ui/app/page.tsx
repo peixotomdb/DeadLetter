@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Clock, User, Inbox, Settings, RefreshCcw, Search, Filter, SortAsc, Repeat } from "lucide-react"
+import { Clock, User, Inbox, Settings, RefreshCcw, Search, Filter, SortAsc, Repeat, Download } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { SettingsDialog } from "@/components/settings"
@@ -186,6 +186,30 @@ export default function EmailClient() {
 
   const { headers: rawHeaders, body: rawContent } = useMemo(() => splitRawSections(rawBody), [rawBody])
 
+  const handleDownload = (type: "eml" | "json") => {
+    if (!selectedEmail) return
+
+    if (type === "eml") {
+      const blob = new Blob([rawBody], { type: "message/rfc822" })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = `${selectedEmail.immutable.id}.eml`
+      a.click()
+      URL.revokeObjectURL(url)
+      return
+    }
+
+    const json = JSON.stringify(selectedEmail, null, 2)
+    const blob = new Blob([json], { type: "application/json" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `${selectedEmail.immutable.id}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <div className="flex flex-col h-screen bg-background">
       <div className="h-16 border-b border-border flex items-center justify-between px-6">
@@ -342,10 +366,24 @@ export default function EmailClient() {
                 <div className="flex items-start gap-4">
                   <div className="flex-1">
                     <div className="flex items-center justify-between mb-3">
-                    <h2 className="text-2xl font-semibold text-foreground text-balance">
-                      {selectedEmail.immutable.headers?.subject || "(no subject)"}
-                    </h2>
+                      <h2 className="text-2xl font-semibold text-foreground text-balance">
+                        {selectedEmail.immutable.headers?.subject || "(no subject)"}
+                      </h2>
                       <div className="flex items-center gap-2">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="outline" size="sm">
+                              <Download className="h-4 w-4 mr-2" />
+                              Export
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuLabel>Download</DropdownMenuLabel>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => handleDownload("eml")}>Raw .eml</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleDownload("json")}>Metadata .json</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                         <Button
                           variant="outline"
                           size="sm"
