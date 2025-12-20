@@ -113,11 +113,25 @@ export function SettingsDialog({ open, onOpenChange, health, healthError, onRefr
                   </div>
                   <div className="grid grid-cols-2 gap-4 text-sm">
                     <InfoField label="Version" value={version} />
+                    <InfoField label="Uptime" value={`${health?.uptime_seconds ?? 0}s`} />
                     <InfoField label="Data directory" value={health?.storage.data_dir ?? "n/a"} mono />
                     <InfoField label="HTTP API" value={health?.http.addr ?? "n/a"} mono />
                     <InfoField label="SMTP" value={health?.smtp.addr ?? "n/a"} mono />
                     <InfoField label="Captured emails" value={emailCount.toString()} />
+                    <InfoField label="Total bytes" value={`${health?.metrics.total_bytes ?? 0}`} />
                   </div>
+                  {health?.timeline?.length ? (
+                    <div className="space-y-1 text-sm">
+                      <p className="text-xs uppercase text-muted-foreground">Recent activity</p>
+                      <ul className="list-disc list-inside space-y-1">
+                        {health.timeline.map((event, idx) => (
+                          <li key={idx} className="text-muted-foreground">
+                            {event}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </Card>
               )}
 

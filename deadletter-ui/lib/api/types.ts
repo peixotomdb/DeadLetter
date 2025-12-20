@@ -45,6 +45,7 @@ export interface HealthResponse {
     total_bytes: number
     last_ids: string[]
   }
+  timeline: string[]
   smtp: { addr: string; status: string }
   http: { addr: string; status: string }
   storage: { data_dir: string }

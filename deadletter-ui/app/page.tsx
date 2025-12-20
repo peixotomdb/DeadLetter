@@ -16,7 +16,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Clock, User, Inbox, Settings, RefreshCcw, Search, Filter, SortAsc, Repeat, Download } from "lucide-react"
+import {
+  Clock,
+  User,
+  Inbox,
+  Settings,
+  RefreshCcw,
+  Search,
+  Filter,
+  SortAsc,
+  Repeat,
+  Download,
+  TriangleAlert,
+} from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { SettingsDialog } from "@/components/settings"
@@ -242,7 +254,7 @@ export default function EmailClient() {
 
       <div className="flex flex-1 overflow-hidden">
         <div className="w-96 border-r border-border flex flex-col">
-          <div className="px-4 pt-4 pb-3 border-b border-border space-y-3">
+          <div className="px-4 pt-4 pb-3 border-b border-border space-y-3 shrink-0">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Inbox className="h-4 w-4" />
               <span className="font-medium text-foreground">Inbox</span>
@@ -295,7 +307,7 @@ export default function EmailClient() {
             </div>
           </div>
 
-          <ScrollArea className="flex-1 h-full">
+          <ScrollArea className="flex-1 overflow-y-auto">
             <div className="p-2">
               {listLoading && !emails.length && (
                 <div className="text-sm text-muted-foreground text-center py-8">Loading emails…</div>
@@ -313,14 +325,16 @@ export default function EmailClient() {
                 const recipients = email.immutable.envelope.to || []
                 const isSelected = selectedEmail?.immutable.id === emailId
                 const isRead = readIds.has(emailId)
+                const repeated = email.derived.repeated
                 return (
                   <button
                     key={emailId}
                     onClick={() => setSelectedEmail(email)}
                     className={cn(
-                      "w-full text-left p-3 rounded-lg mb-1 transition-colors",
+                      "w-full text-left p-3 rounded-lg mb-1 transition-colors border",
                       "hover:bg-accent/50",
-                      isSelected ? "bg-accent" : "",
+                      isSelected ? "bg-accent border-transparent" : "border-transparent",
+                      repeated && "border-destructive/40",
                     )}
                   >
                     <div className="flex items-start gap-2 mb-1">
@@ -337,14 +351,22 @@ export default function EmailClient() {
                       </div>
                       {!isRead && <span className="h-2 w-2 rounded-full bg-primary flex-shrink-0 mt-1.5" />}
                     </div>
-                    <p
-                      className={cn(
-                        "text-sm mb-1 truncate",
-                        isRead ? "text-muted-foreground" : "text-foreground font-medium",
+                    <div className="flex items-center gap-2 mb-1">
+                      <p
+                        className={cn(
+                          "text-sm truncate",
+                          isRead ? "text-muted-foreground" : "text-foreground font-medium",
+                        )}
+                      >
+                        {subject}
+                      </p>
+                      {repeated && (
+                        <Badge className="text-[10px] flex items-center gap-1" variant="destructive">
+                          <TriangleAlert className="h-3 w-3" />
+                          Possible duplicate
+                        </Badge>
                       )}
-                    >
-                      {subject}
-                    </p>
+                    </div>
                     <p className="text-xs text-muted-foreground truncate mb-2">
                       {recipients.length ? recipients.join(", ") : "No recipients"}
                     </p>
@@ -366,9 +388,17 @@ export default function EmailClient() {
                 <div className="flex items-start gap-4">
                   <div className="flex-1">
                     <div className="flex items-center justify-between mb-3">
-                      <h2 className="text-2xl font-semibold text-foreground text-balance">
-                        {selectedEmail.immutable.headers?.subject || "(no subject)"}
-                      </h2>
+                      <div className="flex items-center gap-3">
+                        <h2 className="text-2xl font-semibold text-foreground text-balance">
+                          {selectedEmail.immutable.headers?.subject || "(no subject)"}
+                        </h2>
+                        {selectedEmail.derived.repeated && (
+                          <Badge variant="destructive" className="flex items-center gap-1">
+                            <TriangleAlert className="h-3 w-3" />
+                            Possible duplicate
+                          </Badge>
+                        )}
+                      </div>
                       <div className="flex items-center gap-2">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -415,6 +445,12 @@ export default function EmailClient() {
                         <span className="text-muted-foreground">{formatTimestamp(selectedEmail.immutable.received_at)}</span>
                       </div>
                     </div>
+                    {selectedEmail.derived.repeated && (
+                      <div className="mt-2 text-xs text-destructive flex items-center gap-1">
+                        <TriangleAlert className="h-3 w-3" />
+                        Seen multiple times in a short window.
+                      </div>
+                    )}
                     {lastReplayResult && lastReplayResult.id === selectedEmail.immutable.id && (
                       <div className="mt-3 text-xs text-muted-foreground">
                         Last replay: {lastReplayResult.success ? "success" : "failed"} to {lastReplayResult.destination}

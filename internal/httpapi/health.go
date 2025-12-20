@@ -13,6 +13,7 @@ type healthResponse struct {
 	Version       string           `json:"version"`
 	UptimeSeconds int64            `json:"uptime_seconds"`
 	Metrics       storage.Metrics  `json:"metrics"`
+	Timeline      []string         `json:"timeline"`
 	SMTP          componentStatus  `json:"smtp"`
 	HTTP          componentStatus  `json:"http"`
 	Storage       storageStatus    `json:"storage"`
@@ -34,14 +35,17 @@ type replayHealthInfo struct {
 
 func (s *Server) handleHealth(c *gin.Context) {
 	metrics := storage.Metrics{}
+	timeline := []string{}
 	if s.Index != nil {
 		metrics = s.Index.MetricsSnapshot()
+		timeline = s.Index.TimelineEvents()
 	}
 	uptime := int64(time.Since(s.StartedAt).Seconds())
 	resp := healthResponse{
 		Version:       s.Version,
 		UptimeSeconds: uptime,
 		Metrics:       metrics,
+		Timeline:      timeline,
 		SMTP: componentStatus{
 			Addr:   s.SMTPAddr,
 			Status: "listening",

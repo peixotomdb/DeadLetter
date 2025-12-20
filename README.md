@@ -1,6 +1,6 @@
 # Deadletter
 
-Deadletter is a tiny SMTP sink for local development. Every message is captured once (raw `.eml` + immutable metadata) and indexed in memory so the HTTP API/UI can browse, replay and inspect the system without touching the filesystem directly.
+Deadletter is a tiny SMTP sink for local development. Every message is captured once (raw `.eml` + immutable metadata) and indexed in memory so the HTTP API/UI can browse, replay and inspect the system without touching the filesystem directly. Derived insights (like repeated-message detection and a recent timeline) are computed in-memory so behaviour stays observable without extra persistence.
 
 ## Run
 
@@ -21,7 +21,7 @@ go run ./cmd/deadletter \
 
 | Endpoint | Description |
 | --- | --- |
-| `GET /health` | Overall state: version, uptime, listener addresses, storage path, derived metrics, replay config |
+| `GET /health` | Overall state: version, uptime, listener addresses, storage path, derived metrics + timeline + replay config |
 | `GET /emails` | List email metadata ordered by `received_at` desc |
 | `GET /emails/{id}` | Return metadata for a single email |
 | `GET /emails/{id}/raw` | Return the raw `.eml` (`Content-Type: message/rfc822`) |
@@ -30,6 +30,25 @@ go run ./cmd/deadletter \
 | `POST /replay` | Re-send a captured email using the stored replay config (`{ "id": "..." }`) |
 
 Replay is disabled by default. Enable it via `PUT /config/replay` (or by editing the config file), confirm the destination, and then trigger `POST /replay` for the target email. Each replay attempt logs to stdout and the HTTP response includes success/failure details, while the in-memory index updates the replay counters.
+
+## CLI
+
+A lightweight CLI (`deadletterctl`) is bundled for scripting around the HTTP API:
+
+```bash
+# list all emails
+go run ./cmd/deadletterctl list
+
+# inspect metadata
+go run ./cmd/deadletterctl show <id>
+
+# replay / export
+go run ./cmd/deadletterctl replay <id>
+go run ./cmd/deadletterctl export <id> eml
+go run ./cmd/deadletterctl export <id> json
+```
+
+Override the API base by setting `DEADLETTER_API` or using `-api`.
 
 ## Send a sample email
 
