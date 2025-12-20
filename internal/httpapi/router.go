@@ -47,6 +47,7 @@ func (s *Server) buildRouter() *gin.Engine {
 
 	router.POST("/replay", s.handleReplay)
 	router.POST("/retention/cleanup", s.handleRunCleanup)
+	router.POST("/retention/cleanup/all", s.handleRunCleanupAll)
 
 	return router
 }

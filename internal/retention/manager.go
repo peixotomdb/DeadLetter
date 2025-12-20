@@ -4,11 +4,22 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/peixotomdb/deadletter/internal/config"
 	"github.com/peixotomdb/deadletter/internal/events"
 	"github.com/peixotomdb/deadletter/internal/storage"
+)
+
+// CleanupScope defines how aggressive a cleanup operation should be.
+type CleanupScope string
+
+const (
+	// CleanupScopeRetention respects the configured retention period.
+	CleanupScopeRetention CleanupScope = "retention"
+	// CleanupScopeAll deletes every stored email regardless of age.
+	CleanupScopeAll CleanupScope = "all"
 )
 
 // Manager runs retention cleanups according to the configured policy.
@@ -44,16 +55,34 @@ func NewManager(opts Options) *Manager {
 	}
 }
 
+// ParseCleanupScope normalises the query parameter into a known scope.
+func ParseCleanupScope(value string) CleanupScope {
+	switch CleanupScope(strings.ToLower(strings.TrimSpace(value))) {
+	case CleanupScopeAll:
+		return CleanupScopeAll
+	default:
+		return CleanupScopeRetention
+	}
+}
+
 // Run executes a cleanup once and returns a summary.
-func (m *Manager) Run(ctx context.Context) (*storage.CleanupSummary, error) {
+func (m *Manager) Run(ctx context.Context, scope CleanupScope) (*storage.CleanupSummary, error) {
 	if m.saver == nil || m.config == nil {
 		return nil, fmt.Errorf("retention manager not configured")
+	}
+	if scope == "" {
+		scope = CleanupScopeRetention
 	}
 	retention := m.config.Retention()
 	if retention.Minutes <= 0 {
 		retention = config.DefaultRetentionConfig()
 	}
-	cutoff := time.Now().UTC().Add(-time.Duration(retention.Minutes) * time.Minute)
+	var cutoff time.Time
+	if scope == CleanupScopeAll {
+		cutoff = time.Now().UTC().Add(100 * 365 * 24 * time.Hour)
+	} else {
+		cutoff = time.Now().UTC().Add(-time.Duration(retention.Minutes) * time.Minute)
+	}
 	summary, err := m.saver.CleanupOlderThan(cutoff)
 	if err != nil {
 		return nil, err
@@ -69,7 +98,7 @@ func (m *Manager) Run(ctx context.Context) (*storage.CleanupSummary, error) {
 	} else {
 		m.logger.Printf("[deadletter] retention cleanup finished: nothing to remove")
 	}
-	m.publishEvent(retention.Minutes, summary)
+	m.publishEvent(scope, retention.Minutes, summary)
 	return summary, nil
 }
 
@@ -86,7 +115,7 @@ func (m *Manager) Start(ctx context.Context, interval time.Duration) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if _, err := m.Run(ctx); err != nil {
+				if _, err := m.Run(ctx, CleanupScopeRetention); err != nil {
 					m.logger.Printf("[deadletter] retention cleanup failed: %v", err)
 				}
 			}
@@ -94,11 +123,12 @@ func (m *Manager) Start(ctx context.Context, interval time.Duration) {
 	}()
 }
 
-func (m *Manager) publishEvent(minutes int, summary *storage.CleanupSummary) {
+func (m *Manager) publishEvent(scope CleanupScope, minutes int, summary *storage.CleanupSummary) {
 	if m.events == nil {
 		return
 	}
 	payload := map[string]interface{}{
+		"scope":             scope,
 		"retention_minutes": minutes,
 		"deleted":           summary.Count,
 		"freed_bytes":       summary.FreedBytes,
