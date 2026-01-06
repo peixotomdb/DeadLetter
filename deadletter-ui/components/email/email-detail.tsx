@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { EmailRecord, HealthResponse, ReplayResult } from "@/lib/api/types"
 import { formatTimestamp, splitRawSections } from "@/lib/format"
+import { normalizeHtmlDocument } from "@/lib/html"
 import { cn } from "@/lib/utils"
 import { Clock, Code, Copy, Download, FileText, Monitor, Repeat, TriangleAlert, User } from "lucide-react"
 
@@ -130,7 +131,10 @@ export function EmailDetail({
     return extractHtmlFromRaw(rawBody)
   }, [htmlBody?.content, rawBody])
 
-  const htmlContent = htmlBody?.content ?? rawHtmlFallback
+  const htmlContent = useMemo(() => {
+    const content = htmlBody?.content ?? rawHtmlFallback
+    return normalizeHtmlDocument(content)
+  }, [htmlBody?.content, rawHtmlFallback])
 
   const textBody = useMemo(() => {
     if (!email.parsed?.bodies) {

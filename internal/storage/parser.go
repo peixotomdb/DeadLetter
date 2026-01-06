@@ -175,26 +175,15 @@ func convertToUTF8(data []byte, charset string) (string, error) {
 func sanitizeHTML(raw string) string {
 	doc, err := xhtml.Parse(strings.NewReader(raw))
 	if err != nil {
-		return htmlstd.EscapeString(raw)
+		return wrapPlainTextHTML(raw)
 	}
 	sanitizeNode(doc)
+
 	var builder strings.Builder
-	if head := findNode(doc, "head"); head != nil {
-		for child := head.FirstChild; child != nil; child = child.NextSibling {
-			if child.Type == xhtml.ElementNode && strings.EqualFold(child.Data, "style") {
-				xhtml.Render(&builder, child)
-			}
-		}
+	if !hasDoctypeNode(doc) {
+		builder.WriteString("<!doctype html>\n")
 	}
-	if body := findBodyNode(doc); body != nil {
-		for child := body.FirstChild; child != nil; child = child.NextSibling {
-			xhtml.Render(&builder, child)
-		}
-	} else {
-		for child := doc.FirstChild; child != nil; child = child.NextSibling {
-			xhtml.Render(&builder, child)
-		}
-	}
+	renderNodeChildren(&builder, doc)
 	return builder.String()
 }
 
@@ -245,7 +234,9 @@ func sanitizeAttributes(attrs []xhtml.Attribute) []xhtml.Attribute {
 			}
 		case key == "class" || key == "id":
 			cleaned = append(cleaned, attr)
-		case (key == "href" || key == "src") && !isSafeURL(attr.Val):
+		case key == "href" && !isSafeURL(attr.Val):
+			continue
+		case key == "src" && !isSafeSrc(attr.Val):
 			continue
 		default:
 			cleaned = append(cleaned, attr)
@@ -300,6 +291,17 @@ func isSafeURL(value string) bool {
 	}
 }
 
+func isSafeSrc(value string) bool {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "data:image/") {
+		return true
+	}
+	return isSafeURL(trimmed)
+}
+
 func sanitizeInlineStyle(value string) string {
 	badTokens := []string{"expression", "javascript:", "behaviour", "behavior"}
 	lowered := strings.ToLower(value)
@@ -336,4 +338,30 @@ func containsDangerousCSS(css string) bool {
 		return true
 	}
 	return false
+}
+
+func hasDoctypeNode(n *xhtml.Node) bool {
+	for child := n.FirstChild; child != nil; child = child.NextSibling {
+		if child.Type == xhtml.DoctypeNode {
+			return true
+		}
+	}
+	return false
+}
+
+func renderNodeChildren(builder *strings.Builder, parent *xhtml.Node) {
+	if parent == nil {
+		return
+	}
+	for child := parent.FirstChild; child != nil; child = child.NextSibling {
+		xhtml.Render(builder, child)
+	}
+}
+
+func wrapPlainTextHTML(raw string) string {
+	var builder strings.Builder
+	builder.WriteString("<!doctype html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>Email Preview</title>\n</head>\n<body><pre>")
+	builder.WriteString(htmlstd.EscapeString(raw))
+	builder.WriteString("</pre></body>\n</html>")
+	return builder.String()
 }
