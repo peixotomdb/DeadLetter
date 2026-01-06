@@ -206,7 +206,7 @@ func (s *Saver) loadEmail(path string) (*Email, error) {
 	if err := json.Unmarshal(data, &email); err != nil {
 		return nil, err
 	}
-	if len(email.Parsed.Bodies) == 0 {
+	if len(email.Parsed.Bodies) == 0 || needsHTMLDocumentUpgrade(email.Parsed.Bodies) || needsInlineImageUpgrade(email.Parsed.Bodies) {
 		raw, readErr := os.ReadFile(email.Immutable.Paths.RawPath)
 		if readErr == nil {
 			parsed, parseErr := parseMIMEEmail(raw)
@@ -218,6 +218,32 @@ func (s *Saver) loadEmail(path string) (*Email, error) {
 		}
 	}
 	return &email, nil
+}
+
+func needsHTMLDocumentUpgrade(bodies []EmailBody) bool {
+	for _, body := range bodies {
+		if !strings.Contains(strings.ToLower(body.ContentType), "text/html") {
+			continue
+		}
+		content := strings.ToLower(body.Content)
+		if body.Content != "" && !strings.Contains(content, "<html") {
+			return true
+		}
+	}
+	return false
+}
+
+func needsInlineImageUpgrade(bodies []EmailBody) bool {
+	for _, body := range bodies {
+		if !strings.Contains(strings.ToLower(body.ContentType), "text/html") {
+			continue
+		}
+		content := strings.ToLower(body.Content)
+		if strings.Contains(content, "<img") && !strings.Contains(content, "src=") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Saver) writeEmail(email *Email) error {
