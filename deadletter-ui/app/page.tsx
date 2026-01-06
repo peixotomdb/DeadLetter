@@ -17,6 +17,7 @@ import {
 import {
   getApiBaseUrl,
   fetchEmailRaw,
+  fetchEmailMetadata,
   fetchEmails,
   fetchHealth,
   replayEmail,
@@ -45,6 +46,7 @@ type SortOption = "time" | "sender"
 export default function EmailClient() {
   const [emails, setEmails] = useState<EmailRecord[]>([])
   const [selectedEmail, setSelectedEmail] = useState<EmailRecord | null>(null)
+  const [selectedEmailDetails, setSelectedEmailDetails] = useState<EmailRecord | null>(null)
   const [rawBody, setRawBody] = useState("")
   const [readIds, setReadIds] = useState<Set<string>>(new Set())
   const [listLoading, setListLoading] = useState(false)
@@ -225,6 +227,30 @@ export default function EmailClient() {
     refreshHealth()
     loadEmails()
   }, [loadEmails, refreshHealth])
+
+  useEffect(() => {
+    let aborted = false
+    if (!selectedEmail) {
+      setSelectedEmailDetails(null)
+      return
+    }
+    const loadDetails = async () => {
+      try {
+        const detailed = await fetchEmailMetadata(selectedEmail.immutable.id)
+        if (!aborted) {
+          setSelectedEmailDetails(detailed)
+        }
+      } catch {
+        if (!aborted) {
+          setSelectedEmailDetails(null)
+        }
+      }
+    }
+    loadDetails()
+    return () => {
+      aborted = true
+    }
+  }, [selectedEmail?.immutable.id])
 
   useEffect(() => {
     if (!selectedEmail) {
@@ -687,8 +713,8 @@ export default function EmailClient() {
           {selectedEmail ? (
             <div className="flex-1 overflow-y-auto">
               <div className="max-w-5xl mx-auto space-y-6 p-6">
-                <EmailDetail
-                  email={selectedEmail}
+               <EmailDetail
+                  email={selectedEmailDetails ?? selectedEmail}
                   health={health}
                   rawBody={rawBody}
                   rawLoading={rawLoading}

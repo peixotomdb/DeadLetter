@@ -64,7 +64,7 @@ export function EmailAppHeader({
           <div className="flex items-center gap-3">
             <div className="text-2xl">📮</div>
             <div className="flex flex-col">
-              <h1 className="text-lg font-semibold text-foreground leading-tight">deadLetter</h1>
+              <h1 className="text-lg font-semibold text-foreground leading-tight">deadLetter (in develop)</h1>
               <p className="text-[11px] text-muted-foreground leading-tight">email testing for developers</p>
             </div>
             {summary.version && (
