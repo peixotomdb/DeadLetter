@@ -37,19 +37,49 @@ export function getApiBaseUrl(): string {
   return resolveApiBaseUrl()
 }
 
+const HTML_ERROR_RE = /<(?:!DOCTYPE|html)/i
+
+function cleanErrorBody(status: number, raw: string | null, path: string): string {
+  const trimmed = raw?.trim()
+  if (!trimmed) {
+    return ""
+  }
+  if (HTML_ERROR_RE.test(trimmed)) {
+    const base = getApiBaseUrl()
+    if (status === 404) {
+      return `Endpoint ${path} not found on ${base}. Check that the API server is running and the base URL is correct.`
+    }
+    return `Unexpected HTML response from the API (HTTP ${status}).`
+  }
+  return trimmed
+}
+
 async function requestJSON<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(buildApiUrl(path), {
-    cache: "no-store",
-    ...init,
-    headers: {
-      Accept: "application/json",
-      ...(init?.headers ?? {}),
-    },
-  })
+  let response: Response
+  try {
+    response = await fetch(buildApiUrl(path), {
+      cache: "no-store",
+      ...init,
+      headers: {
+        Accept: "application/json",
+        ...(init?.headers ?? {}),
+      },
+    })
+  } catch (error) {
+    const base = getApiBaseUrl()
+    const message = error instanceof Error ? error.message : "network error"
+    throw new Error(`Failed to reach API at ${base}: ${message}`)
+  }
 
   if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`HTTP ${response.status}: ${text || response.statusText}`)
+    let body: string | null = null
+    try {
+      body = await response.text()
+    } catch {
+      body = null
+    }
+    const cleaned = cleanErrorBody(response.status, body, path)
+    throw new Error(`HTTP ${response.status}: ${cleaned || response.statusText}`)
   }
 
   return (await response.json()) as T
@@ -66,10 +96,24 @@ export async function fetchEmailMetadata(id: string): Promise<EmailRecord> {
 }
 
 export async function fetchEmailRaw(id: string): Promise<string> {
-  const response = await fetch(buildApiUrl(`/emails/${id}/raw`), { cache: "no-store" })
+  const path = `/emails/${id}/raw`
+  let response: Response
+  try {
+    response = await fetch(buildApiUrl(path), { cache: "no-store" })
+  } catch (error) {
+    const base = getApiBaseUrl()
+    const message = error instanceof Error ? error.message : "network error"
+    throw new Error(`Failed to reach API at ${base}: ${message}`)
+  }
   if (!response.ok) {
-    const text = await response.text()
-    throw new Error(`HTTP ${response.status}: ${text || response.statusText}`)
+    let body: string | null = null
+    try {
+      body = await response.text()
+    } catch {
+      body = null
+    }
+    const cleaned = cleanErrorBody(response.status, body, path)
+    throw new Error(`HTTP ${response.status}: ${cleaned || response.statusText}`)
   }
 
   return await response.text()

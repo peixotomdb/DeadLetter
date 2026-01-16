@@ -1,28 +1,66 @@
 import type React from "react"
 import type { Metadata } from "next"
 import { Analytics } from "@vercel/analytics/next"
+import { Inter, JetBrains_Mono } from "next/font/google"
 import "./globals.css"
 import ThemeProvider from "@/components/theme-provider"
 
+const siteTitle = "deadLetter - Email Testing for Developers"
+const siteDescription = "A simple email client UI for developers to test email delivery and content"
+
+const fontSans = Inter({
+  subsets: ["latin"],
+  variable: "--font-sfv-sans",
+  display: "swap",
+})
+
+const fontMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-sfv-mono",
+  display: "swap",
+})
+
 export const metadata: Metadata = {
-  title: "deadLetter - Email Testing for Developers",
-  description: "A simple email client UI for developers to test email delivery and content",
+  title: siteTitle,
+  description: siteDescription,
+  manifest: "/web/manifest.json",
   icons: {
     icon: [
       {
-        url: "/icon-light-32x32.png",
-        media: "(prefers-color-scheme: light)",
+        url: "/web/favicon-32x32.png",
+        sizes: "32x32",
+        type: "image/png",
       },
       {
-        url: "/icon-dark-32x32.png",
-        media: "(prefers-color-scheme: dark)",
+        url: "/web/favicon-16x16.png",
+        sizes: "16x16",
+        type: "image/png",
       },
       {
-        url: "/icon.svg",
-        type: "image/svg+xml",
+        url: "/BlackBackgroundLogo.jpg",
+        sizes: "192x192",
+        type: "image/jpeg",
       },
     ],
-    apple: "/apple-icon.png",
+    apple: [
+      {
+        url: "/web/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+    shortcut: ["/BlackBackgroundLogo.jpg"],
+  },
+  openGraph: {
+    title: siteTitle,
+    description: siteDescription,
+    images: ["/web/og-image.png"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: siteTitle,
+    description: siteDescription,
+    images: ["/web/og-image.png"],
   },
 }
 
@@ -33,7 +71,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR" suppressHydrationWarning>
-      <body className={`font-sans antialiased`}>
+      <body className={`${fontSans.variable} ${fontMono.variable} font-sans antialiased`}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           {children}
         </ThemeProvider>
