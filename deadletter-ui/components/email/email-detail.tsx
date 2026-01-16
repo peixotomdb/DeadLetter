@@ -1,17 +1,19 @@
 "use client"
 
+import type React from "react"
+
 import { useCallback, useMemo } from "react"
 import { toast } from "sonner"
 import { CopyIconButton } from "@/components/email/shared/copy-icon-button"
-import { CopyPill } from "@/components/email/shared/copy-pill"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import type { EmailRecord, HealthResponse, ReplayResult } from "@/lib/api/types"
 import { formatTimestamp, splitRawSections } from "@/lib/format"
 import { normalizeHtmlDocument } from "@/lib/html"
 import { cn } from "@/lib/utils"
-import { Clock, Code, Copy, Download, FileText, Monitor, Repeat, TriangleAlert, User } from "lucide-react"
+import { Clock, Code, Copy, Download, FileText, Repeat, TriangleAlert, ChevronDown, MoreHorizontal } from "lucide-react"
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 
 const DOUBLE_NEWLINE = /\r?\n\r?\n/
 
@@ -23,7 +25,7 @@ function decodeQuotedPrintable(input: string) {
     if (char === "=") {
       const hex = normalized.slice(i + 1, i + 3)
       if (/^[0-9A-Fa-f]{2}$/.test(hex)) {
-        bytes.push(parseInt(hex, 16))
+        bytes.push(Number.parseInt(hex, 16))
         i += 2
         continue
       }
@@ -180,179 +182,158 @@ export function EmailDetail({
     return match?.error
   }, [email.parsed?.bodies])
 
-  const htmlPreviewHint = htmlBody?.content
-    ? "Rendered body"
-    : rawHtmlFallback
-      ? "Extracted from raw payload"
-      : "HTML payload unavailable"
-
   return (
     <div className="space-y-6">
       <div className="space-y-4">
-        <div className="flex flex-wrap items-start gap-4">
+        <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0 space-y-2">
-            <h2 className="text-2xl font-semibold text-foreground text-balance">{email.immutable.headers?.subject || "(no subject)"}</h2>
-            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <User className="h-3.5 w-3.5" />
-              <span>{email.immutable.envelope.from || "unknown"}</span>
+            <h2 className="text-xl font-semibold text-foreground text-balance leading-tight">
+              {email.immutable.headers?.subject || "(no subject)"}
+            </h2>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+              <span className="font-medium text-foreground">{email.immutable.envelope.from || "unknown"}</span>
               <span className="text-muted-foreground/50">→</span>
               <span>{email.immutable.envelope.to?.join(", ") || "unknown"}</span>
-            </p>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <Clock className="h-3 w-3" />
-              <span>{formatTimestamp(email.immutable.received_at)}</span>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <Clock className="h-3 w-3" />
+                {formatTimestamp(email.immutable.received_at)}
+              </span>
               {email.derived.repeated && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/5 px-2 py-0.5 text-[10px] font-semibold text-destructive">
+                <span className="inline-flex items-center gap-1 text-destructive">
                   <TriangleAlert className="h-3 w-3" />
                   Duplicate
                 </span>
               )}
             </div>
           </div>
-          <div className="flex flex-col items-end gap-1 text-right">
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Message ID</span>
-            <div className="inline-flex items-center gap-1 rounded border border-border/50 bg-background/70 px-2 py-1 font-mono text-[11px] text-foreground">
-              <span className="truncate max-w-[200px]">{email.immutable.id}</span>
-              <CopyIconButton value={email.immutable.id} label="Copy message ID" />
+          <TooltipProvider delayDuration={200}>
+            <div className="flex items-center gap-1">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 bg-transparent"
+                    onClick={onReplay}
+                    disabled={replayLoading || !health?.replay?.config.enabled}
+                  >
+                    <Repeat className={cn("h-3.5 w-3.5", replayLoading && "animate-spin")} />
+                    Replay
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="text-xs">
+                  Resend to relay target
+                </TooltipContent>
+              </Tooltip>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-8 w-8">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={handleCopySubject} className="text-xs">
+                    <Copy className="h-3.5 w-3.5 mr-2" />
+                    Copy subject
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onDownload("eml")} className="text-xs">
+                    <Download className="h-3.5 w-3.5 mr-2" />
+                    Download .eml
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onDownload("json")} className="text-xs">
+                    <FileText className="h-3.5 w-3.5 mr-2" />
+                    Download .json
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
-          </div>
+          </TooltipProvider>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-2"
-            onClick={onReplay}
-            disabled={replayLoading || !health?.replay?.config.enabled}
+
+        {lastReplayResult && lastReplayResult.id === email.immutable.id && (
+          <div
+            className={cn(
+              "rounded-md px-3 py-2 text-xs",
+              lastReplayResult.success
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                : "bg-destructive/10 text-destructive",
+            )}
           >
-            <Repeat className={cn("h-4 w-4", replayLoading && "animate-spin")} />
-            {replayLoading ? "Replaying…" : "Replay"}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-2">
-                <Download className="h-4 w-4" />
-                Export
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Download</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onDownload("eml")}>Raw .eml</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onDownload("json")}>Metadata .json</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button variant="ghost" size="sm" className="gap-2" onClick={handleCopySubject}>
-            <Copy className="h-4 w-4" />
-            Copy subject
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-2">
-        <Field label="From">
-          <CopyPill value={email.immutable.envelope.from} fallback="unknown" mono />
-        </Field>
-        <Field label="To">
-          <CopyPill
-            value={email.immutable.envelope.to?.join(", ") ?? ""}
-            fallback="No recipients"
-            mono
-          />
-        </Field>
-      </div>
-
-      {lastReplayResult && lastReplayResult.id === email.immutable.id && (
-        <div
-          className={cn(
-            "rounded-lg border px-3 py-2 text-xs",
-            lastReplayResult.success ? "border-emerald-500/40 text-emerald-500" : "border-destructive/50 text-destructive",
-          )}
-        >
-          Last replay {lastReplayResult.success ? "succeeded" : "failed"} to {lastReplayResult.destination}
-        </div>
-      )}
-
-      <Card className="overflow-hidden border border-border/70">
-        <div className="flex items-center justify-between border-b border-border/60 bg-background/70 px-4 py-2">
-          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-muted-foreground">
-            <Monitor className="h-3.5 w-3.5" />
-            <span>HTML preview</span>
+            Replay {lastReplayResult.success ? "succeeded" : "failed"} → {lastReplayResult.destination}
           </div>
-          <span className="text-[11px] text-muted-foreground">{htmlPreviewHint}</span>
-        </div>
-        <div className="bg-muted/30 p-4 text-sm leading-6 text-foreground">
-          {htmlContent ? (
-            <div className="max-h-[75vh] overflow-auto rounded-xl border border-border/60 bg-card shadow-inner">
-              <iframe
-                className="h-[75vh] w-full rounded-[inherit]"
-                srcDoc={htmlContent}
-                sandbox="allow-same-origin"
-                scrolling="auto"
-                title="email-html-preview"
-              />
-            </div>
-          ) : htmlBodyError ? (
-            <div className="text-sm text-destructive">{htmlBodyError}</div>
-          ) : (
-            <div className="text-sm text-muted-foreground">
-              No HTML body detected. Use the plain text or raw sections below.
-            </div>
-          )}
-        </div>
+        )}
+      </div>
+
+      <Card className="overflow-hidden border-border/50">
+        {htmlContent ? (
+          <iframe
+            className="block h-[70vh] w-full border-0 bg-white"
+            srcDoc={htmlContent}
+            sandbox="allow-same-origin"
+            scrolling="auto"
+            title="email-html-preview"
+          />
+        ) : htmlBodyError ? (
+          <div className="p-6 text-sm text-destructive">{htmlBodyError}</div>
+        ) : (
+          <div className="p-6 text-sm text-muted-foreground">No HTML body detected.</div>
+        )}
       </Card>
 
-      {(textBody || textBodyError) && (
-        <details className="group rounded-lg border border-border/60 bg-background/70 p-3 text-sm">
-          <summary className="flex cursor-pointer items-center gap-2 text-muted-foreground">
-            <FileText className="h-4 w-4" />
-            Plain text body
-            <span className="ml-auto text-[10px] uppercase tracking-wide text-muted-foreground/70 group-open:text-foreground">
-              {textBody ? "Shown" : "Unavailable"}
-            </span>
+      <div className="space-y-2">
+        {(textBody || textBodyError) && (
+          <details className="group">
+            <summary className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground py-2">
+              <FileText className="h-4 w-4" />
+              Plain text
+              <ChevronDown className="h-3 w-3 ml-auto transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="rounded-lg border border-border/50 bg-muted/30 p-4 mt-1">
+              {textBody ? (
+                <pre className="whitespace-pre-wrap font-mono text-xs">{textBody.content}</pre>
+              ) : (
+                <span className="text-sm text-destructive">{textBodyError}</span>
+              )}
+            </div>
+          </details>
+        )}
+
+        <details className="group">
+          <summary className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground py-2">
+            <Code className="h-4 w-4" />
+            Raw message
+            <CopyIconButton value={rawContent || rawBody} label="Copy" />
+            <ChevronDown className="h-3 w-3 ml-auto transition-transform group-open:rotate-180" />
           </summary>
-          <div className="mt-3 rounded-md border border-border/60 bg-background/90 p-3">
-            {textBody ? (
-              <pre className="whitespace-pre-wrap font-mono text-xs sm:text-sm">{textBody.content}</pre>
+          <div className="rounded-lg border border-border/50 bg-muted/30 p-4 mt-1">
+            {rawLoading ? (
+              <div className="text-sm text-muted-foreground">Loading...</div>
+            ) : rawError ? (
+              <div className="text-sm text-destructive">{rawError}</div>
             ) : (
-              <span className="text-sm text-destructive">{textBodyError ?? "No plain text body detected."}</span>
+              <pre className="whitespace-pre-wrap text-xs font-mono max-h-[40vh] overflow-auto">
+                {rawContent || rawBody}
+              </pre>
             )}
           </div>
         </details>
-      )}
 
-      <Card className="overflow-hidden border border-border/70">
-        <div className="flex items-center justify-between border-b border-border/60 bg-background/70 px-4 py-2">
-          <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-muted-foreground">
-            <Code className="h-3.5 w-3.5" />
-            <span>Raw message</span>
-          </div>
-          <CopyIconButton value={rawContent || rawBody} label="Copy raw message" />
-        </div>
-        <div className="bg-background/80 p-4 text-sm leading-6 text-foreground">
-          {rawLoading ? (
-            <div className="text-sm text-muted-foreground">Loading raw message…</div>
-          ) : rawError ? (
-            <div className="text-sm text-destructive">Failed to load raw email: {rawError}</div>
-          ) : (
-            <div className="max-h-[60vh] overflow-auto rounded-lg border border-border/60 bg-background/70 p-4">
-              <pre className="whitespace-pre-wrap text-xs sm:text-sm font-mono text-foreground">
-                {rawContent || rawBody}
-              </pre>
-            </div>
-          )}
-        </div>
-      </Card>
-
-      {rawHeaders && (
-        <details className="rounded-lg border border-border/60 bg-background/70 p-3 text-sm">
-          <summary className="cursor-pointer text-muted-foreground flex items-center gap-2">
-            Raw headers
-            <CopyIconButton value={rawHeaders} label="Copy raw headers" />
-          </summary>
-          <pre className="mt-2 whitespace-pre-wrap text-xs font-mono text-muted-foreground">{rawHeaders}</pre>
-        </details>
-      )}
+        {rawHeaders && (
+          <details className="group">
+            <summary className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground py-2">
+              <FileText className="h-4 w-4" />
+              Headers
+              <CopyIconButton value={rawHeaders} label="Copy" />
+              <ChevronDown className="h-3 w-3 ml-auto transition-transform group-open:rotate-180" />
+            </summary>
+            <pre className="rounded-lg border border-border/50 bg-muted/30 p-4 mt-1 whitespace-pre-wrap text-xs font-mono text-muted-foreground max-h-[30vh] overflow-auto">
+              {rawHeaders}
+            </pre>
+          </details>
+        )}
+      </div>
     </div>
   )
 }

@@ -77,8 +77,8 @@
 }
 
 @theme inline {
-  --font-sans: "Geist", "Geist Fallback";
-  --font-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-sans: var(--font-sfv-sans), "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: var(--font-sfv-mono), "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -123,5 +123,38 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+@layer utilities {
+  .summary-pulse {
+    animation: summaryPulse 2.8s ease-in-out infinite;
+  }
+  .summary-dot {
+    animation: summaryDot 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes summaryPulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--summary-card-tone, var(--accent-live)) 35%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 12px color-mix(in oklch, var(--summary-card-tone, var(--accent-live)) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--summary-card-tone, var(--accent-live)) 0%, transparent);
+  }
+}
+
+@keyframes summaryDot {
+  0%,
+  100% {
+    transform: scale(0.9);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scale(1.4);
+    opacity: 0.8;
   }
 }

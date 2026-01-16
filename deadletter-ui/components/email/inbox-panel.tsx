@@ -1,21 +1,49 @@
 "use client"
 
+import type React from "react"
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Inbox, Search, Filter, SortAsc, RefreshCcw, TriangleAlert, User, Clock, Download } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Inbox, Search, RefreshCcw, TriangleAlert, Clock, ChevronDown, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { EmptyState } from "@/components/email/empty-state"
 import { cn } from "@/lib/utils"
 import type { EmailRecord, HealthResponse } from "@/lib/api/types"
-import { formatTimestamp, formatBytes, getSenderInitials } from "@/lib/format"
+import { formatTimestamp, getSenderInitials } from "@/lib/format"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
-const VIRTUAL_ROW_HEIGHT = 156
+const VIRTUAL_ROW_HEIGHT = 80
 const VIRTUAL_OVERSCAN = 6
 
 type FilterOption = "all" | "read" | "unread"
 type SortOption = "time" | "sender"
+
+const AVATAR_COLORS = [
+  { bg: "bg-gradient-to-br from-rose-500 via-rose-400 to-rose-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-orange-500 via-amber-400 to-orange-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-amber-500 via-yellow-400 to-amber-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-emerald-500 via-emerald-400 to-emerald-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-teal-500 via-teal-400 to-teal-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-cyan-500 via-cyan-400 to-cyan-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-sky-500 via-sky-400 to-sky-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-blue-500 via-blue-400 to-blue-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-indigo-500 via-indigo-400 to-indigo-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-violet-500 via-violet-400 to-violet-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-purple-500 via-purple-400 to-purple-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-fuchsia-500 via-fuchsia-400 to-fuchsia-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-gradient-to-br from-pink-500 via-pink-400 to-pink-600 shadow-sm", text: "text-white font-black tracking-tight" },
+]
+
+function getSenderColor(sender: string) {
+  let hash = 0
+  for (let i = 0; i < sender.length; i++) {
+    const char = sender.charCodeAt(i)
+    hash = (hash << 5) - hash + char
+    hash = hash & hash
+  }
+  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length]
+}
 
 type InboxPanelProps = {
   emails: EmailRecord[]
@@ -140,29 +168,67 @@ export function InboxPanel({
     return null
   }, [emails.length, filteredEmails.length, health?.smtp.addr, listError, listLoading, sseStatus])
 
+  const filterSortLabel = useMemo(() => {
+    const filterLabel = filterStatus === "all" ? "All" : filterStatus === "read" ? "Read" : "Unread"
+    const sortLabel = sortBy === "time" ? "Newest" : "A→Z"
+    return `${filterLabel} · ${sortLabel}`
+  }, [filterStatus, sortBy])
+
   return (
-    <div className="w-96 border-r border-border flex flex-col">
-      <div className="px-4 pt-4 pb-3 border-b border-border space-y-4 shrink-0">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Inbox className="h-4 w-4" />
-          <span className="font-medium text-foreground">Inbox</span>
-          <Badge variant="secondary" className="ml-auto">
-            {filteredEmails.length}
-          </Badge>
+    <div className="w-80 border-r border-border flex flex-col bg-muted/30">
+      <div className="px-3 py-3 border-b border-border space-y-3 shrink-0 bg-background">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Inbox className="h-4 w-4 text-muted-foreground" />
+            <span className="font-medium text-sm text-foreground">Inbox</span>
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+              {filteredEmails.length}
+            </Badge>
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1"
+              >
+                {filterSortLabel}
+                <ChevronDown className="h-3 w-3" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40">
+              <DropdownMenuItem onClick={() => onFilterChange("all")} className="text-xs justify-between">
+                All <span className="text-muted-foreground">{filterCounts.all}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onFilterChange("unread")} className="text-xs justify-between">
+                Unread <span className="text-muted-foreground">{filterCounts.unread}</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onFilterChange("read")} className="text-xs justify-between">
+                Read <span className="text-muted-foreground">{filterCounts.read}</span>
+              </DropdownMenuItem>
+              <div className="h-px bg-border my-1" />
+              <DropdownMenuItem onClick={() => onSortChange("time")} className="text-xs justify-between">
+                Newest first {sortBy === "time" && <Check className="h-3 w-3" />}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onSortChange("sender")} className="text-xs justify-between">
+                Sender A→Z {sortBy === "sender" && <Check className="h-3 w-3" />}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         <div className="relative">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search emails..."
-            className="pl-8 pr-8 h-9 text-sm"
+            placeholder="Search..."
+            className="pl-8 pr-8 h-8 text-xs bg-muted/50 border-transparent focus:border-border focus:bg-background"
           />
           {searchQuery && (
             <button
               type="button"
-              className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-sm"
               onClick={() => onSearchChange("")}
               aria-label="Clear search"
             >
@@ -170,52 +236,14 @@ export function InboxPanel({
             </button>
           )}
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8 px-3 text-xs">
-                <Filter className="h-3 w-3 mr-1.5" />
-                {filterStatusLabel(filterStatus)}
-                <Badge variant="secondary" className="ml-2">
-                  {filterCounts[filterStatus]}
-                </Badge>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-[200px]">
-              <DropdownMenuLabel>Show</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {(["all", "unread", "read"] as FilterOption[]).map((option) => (
-                <DropdownMenuItem
-                  key={option}
-                  onClick={() => onFilterChange(option)}
-                  className="flex items-center justify-between text-sm"
-                >
-                  <span>{filterStatusLabel(option)}</span>
-                  <span className="text-[11px] text-muted-foreground">{filterCounts[option]}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8 px-3 text-xs">
-                <SortAsc className="h-3 w-3 mr-1.5" />
-                Sort: {sortBy === "time" ? "Newest" : "Sender A→Z"}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => onSortChange("time")}>Newest first</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onSortChange("sender")}>Sender A→Z</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
       </div>
 
       <div className="flex-1 flex flex-col overflow-hidden">
-        {listError && <div className="text-sm text-destructive text-center py-2">Failed to load: {listError}</div>}
+        {listError && (
+          <div className="mx-2 my-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+            Failed to load emails.
+          </div>
+        )}
         {inboxEmptyState ? (
           <div className="p-2">
             <EmptyState
@@ -228,7 +256,7 @@ export function InboxPanel({
         ) : (
           <div ref={listViewportRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto">
             <div
-              className="p-2"
+              className="py-1"
               style={{
                 paddingTop: virtualizedList.paddingTop,
                 paddingBottom: virtualizedList.paddingBottom,
@@ -238,7 +266,6 @@ export function InboxPanel({
                 const emailId = email.immutable.id
                 const from = email.immutable.envelope.from || "unknown"
                 const subject = email.immutable.headers?.subject || "(no subject)"
-                const recipients = email.immutable.envelope.to || []
                 const isSelected = selectedEmailId === emailId
                 const isRead = readIds.has(emailId)
                 const repeated = email.derived.repeated
@@ -246,8 +273,7 @@ export function InboxPanel({
                 const isReplaying = replayActiveIds.has(emailId)
                 const hasReplayError = replayErrorIds.has(emailId)
                 const initials = getSenderInitials(from)
-                const recipientsLabel = recipients.length ? recipients.join(", ") : "No recipients"
-                const emailSize = formatBytes(email.immutable.size_bytes)
+                const avatarColor = getSenderColor(from)
 
                 return (
                   <button
@@ -255,72 +281,44 @@ export function InboxPanel({
                     onClick={() => onSelectEmail(email)}
                     aria-current={isSelected ? "true" : undefined}
                     className={cn(
-                      "relative group mb-2 w-full rounded-xl border px-3 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
-                      isSelected
-                        ? "border-primary/70 bg-primary/10 shadow-sm ring-2 ring-primary/50"
-                        : "border-border/40 bg-background/70 hover:border-border/70 hover:bg-muted/40",
-                      repeated && "border-destructive/40",
-                      isFresh && "email-glow animate-in fade-in slide-in-from-left-2 duration-200",
-                      hasReplayError && "email-error border-destructive/60",
+                      "relative w-full px-3 py-2.5 text-left transition-all focus-visible:outline-none",
+                      "border-l-2 border-transparent",
+                      isSelected ? "bg-background border-l-primary" : "hover:bg-background/60",
+                      isFresh && "animate-in fade-in slide-in-from-left-2 duration-200",
                     )}
                   >
-                    {isSelected && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-0 top-1/2 -translate-y-1/2 h-16 w-1 rounded-full bg-primary"
-                      />
-                    )}
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-center gap-3">
                       <div
                         className={cn(
-                          "flex h-10 w-10 items-center justify-center rounded-full bg-muted text-xs font-semibold uppercase text-foreground/80",
-                          isFresh && "ring-2 ring-accent/60",
-                          isSelected && "ring-2 ring-primary/50",
+                          "flex h-8 w-8 items-center justify-center rounded-full text-[11px] uppercase tracking-tight shrink-0 text-base",
+                          avatarColor.bg,
+                          avatarColor.text,
                         )}
                       >
                         {initials}
                       </div>
-                      <div className="flex-1 min-w-0 space-y-2">
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <div className="flex-1 min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          {!isRead && <span className="h-1.5 w-1.5 rounded-full bg-primary shrink-0" />}
                           <p
                             className={cn(
-                              "flex-1 truncate text-sm",
-                              isRead ? "text-muted-foreground font-medium" : "text-foreground font-semibold",
+                              "truncate text-sm",
+                              isRead ? "text-muted-foreground" : "text-foreground font-medium",
                             )}
                           >
                             {subject}
                           </p>
-                          {!isRead && (
-                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase text-primary">
-                              New
-                            </span>
-                          )}
-                          {isReplaying && <RefreshCcw className="h-3.5 w-3.5 text-primary animate-spin" />}
                         </div>
-                        <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground">
-                          <User className="h-3 w-3 flex-shrink-0" />
-                          <span className="truncate">{from}</span>
-                          <span className="text-muted-foreground/50">→</span>
-                          <span className="truncate">{recipientsLabel}</span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
+                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                          <span className="truncate">{from.split("@")[0]}</span>
+                          <span className="text-muted-foreground/40">·</span>
+                          <span className="flex items-center gap-1 shrink-0">
+                            <Clock className="h-2.5 w-2.5" />
                             {formatTimestamp(email.immutable.received_at)}
                           </span>
-                          <span className="flex items-center gap-1">
-                            <Download className="h-3 w-3" />
-                            {emailSize}
-                          </span>
-                          {repeated && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/5 px-2 py-0.5 text-[10px] font-medium text-destructive">
-                              <TriangleAlert className="h-3 w-3" />
-                              Duplicate
-                            </span>
-                          )}
-                          {hasReplayError && (
-                            <span className="text-[10px] font-semibold text-destructive">Replay failed</span>
-                          )}
+                          {repeated && <TriangleAlert className="h-3 w-3 text-destructive shrink-0" />}
+                          {isReplaying && <RefreshCcw className="h-3 w-3 text-primary animate-spin shrink-0" />}
+                          {hasReplayError && <span className="text-destructive">!</span>}
                         </div>
                       </div>
                     </div>
@@ -333,15 +331,4 @@ export function InboxPanel({
       </div>
     </div>
   )
-}
-
-function filterStatusLabel(value: FilterOption) {
-  switch (value) {
-    case "read":
-      return "Read"
-    case "unread":
-      return "Unread"
-    default:
-      return "All"
-  }
 }
