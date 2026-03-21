@@ -4,9 +4,12 @@ import { Analytics } from "@vercel/analytics/next"
 import { Inter, JetBrains_Mono } from "next/font/google"
 import "./globals.css"
 import ThemeProvider from "@/components/theme-provider"
+import { Toaster } from "@/components/ui/sonner"
+import { NavHeader } from "@/components/nav-header"
+import { SoundProvider } from "@/components/nav-actions-context"
 
-const siteTitle = "deadLetter - Email Testing for Developers"
-const siteDescription = "A simple email client UI for developers to test email delivery and content"
+const siteTitle = "deadLetter - Where Messages Go to Rest"
+const siteDescription = "Capture, inspect, and debug messages across protocols — email, Kafka, and more"
 
 const fontSans = Inter({
   subsets: ["latin"],
@@ -73,7 +76,13 @@ export default function RootLayout({
     <html lang="pt-BR" suppressHydrationWarning>
       <body className={`${fontSans.variable} ${fontMono.variable} font-sans antialiased`}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          {children}
+          <SoundProvider>
+            <div className="flex flex-col h-screen">
+              <NavHeader />
+              {children}
+            </div>
+            <Toaster position="bottom-right" richColors closeButton />
+          </SoundProvider>
         </ThemeProvider>
         <Analytics />
       </body>

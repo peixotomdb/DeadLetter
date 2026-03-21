@@ -11,15 +11,18 @@ import (
 	"github.com/peixotomdb/deadletter/internal/config"
 	"github.com/peixotomdb/deadletter/internal/events"
 	"github.com/peixotomdb/deadletter/internal/httpapi"
+	"github.com/peixotomdb/deadletter/internal/kafka"
+	redisclient "github.com/peixotomdb/deadletter/internal/redis"
 	"github.com/peixotomdb/deadletter/internal/replay"
 	"github.com/peixotomdb/deadletter/internal/retention"
 	"github.com/peixotomdb/deadletter/internal/smtp"
 	"github.com/peixotomdb/deadletter/internal/storage"
 )
 
-const version = "v1.1"
+const defaultVersion = "v1.2.0"
 
 func main() {
+	version := resolveVersion()
 	addr := flag.String("addr", ":1025", "TCP address to listen on for SMTP")
 	httpAddr := flag.String("http-addr", ":8025", "HTTP API address")
 	dataDir := flag.String("data-dir", "data", "directory to store captured emails")
@@ -55,25 +58,90 @@ func main() {
 	defer cancel()
 	retentionManager.Start(ctx, time.Hour)
 
+	// Kafka client – env vars override persisted config.
+	kafkaCfg := cfgStore.Kafka()
+	if envBrokers := os.Getenv("KAFKA_BROKERS"); envBrokers != "" {
+		kafkaCfg.Brokers = strings.Split(envBrokers, ",")
+	}
+	if envSR := os.Getenv("SCHEMA_REGISTRY_URL"); envSR != "" {
+		kafkaCfg.SchemaRegistryURL = envSR
+	}
+	var kafkaClient *kafka.Client
+	var schemaRegistry *kafka.SchemaRegistryClient
+	if len(kafkaCfg.Brokers) > 0 && kafkaCfg.Brokers[0] != "" {
+		kafkaClient = kafka.NewClient(kafka.ClusterConfig{
+			Brokers: kafkaCfg.Brokers,
+			SASL: kafka.SASLConfig{
+				Enabled:   kafkaCfg.SASL.Enabled,
+				Mechanism: kafkaCfg.SASL.Mechanism,
+				Username:  kafkaCfg.SASL.Username,
+				Password:  kafkaCfg.SASL.Password,
+			},
+			TLS: kafka.TLSConfig{
+				Enabled:            kafkaCfg.TLS.Enabled,
+				InsecureSkipVerify: kafkaCfg.TLS.InsecureSkipVerify,
+			},
+		})
+		logger.Printf("kafka client configured for brokers: %v", kafkaCfg.Brokers)
+	} else {
+		kafkaClient = kafka.NewClient(kafka.DefaultClusterConfig())
+		logger.Printf("kafka client configured with defaults (localhost:9092)")
+	}
+	if kafkaCfg.SchemaRegistryURL != "" {
+		schemaRegistry = kafka.NewSchemaRegistryClient(kafkaCfg.SchemaRegistryURL)
+		logger.Printf("schema registry configured: %s", kafkaCfg.SchemaRegistryURL)
+	}
+
+	// Redis client – env vars override persisted config.
+	redisCfg := cfgStore.Redis()
+	if envRedis := os.Getenv("REDIS_ADDR"); envRedis != "" {
+		redisCfg.Addr = envRedis
+	}
+	if envRedisPW := os.Getenv("REDIS_PASSWORD"); envRedisPW != "" {
+		redisCfg.Password = envRedisPW
+	}
+	var redisClient *redisclient.Client
+	if redisCfg.Addr != "" {
+		redisClient = redisclient.NewClient(redisclient.Config{
+			Addr:     redisCfg.Addr,
+			Password: redisCfg.Password,
+			DB:       redisCfg.DB,
+		})
+		logger.Printf("redis client configured for %s", redisCfg.Addr)
+	} else {
+		redisClient = redisclient.NewClient(redisclient.DefaultConfig())
+		logger.Printf("redis client configured with defaults (localhost:6379)")
+	}
+
 	smtpServer := smtp.NewServer(*addr, logger, saver, index, bus)
 	apiServer := httpapi.NewServer(httpapi.Options{
-		Addr:          *httpAddr,
-		Logger:        logger,
-		Saver:         saver,
-		Index:         index,
-		Events:        bus,
-		Origins:       parseOrigins(*httpAllowOrigins),
-		ConfigStore:   cfgStore,
-		ReplayService: replaySvc,
-		Retention:     retentionManager,
-		Version:       version,
-		DataDir:       saver.Root,
-		SMTPAddr:      *addr,
-		StartedAt:     time.Now(),
-		UIRoot:        strings.TrimSpace(*uiDir),
+		Addr:           *httpAddr,
+		Logger:         logger,
+		Saver:          saver,
+		Index:          index,
+		Events:         bus,
+		Origins:        parseOrigins(*httpAllowOrigins),
+		ConfigStore:    cfgStore,
+		ReplayService:  replaySvc,
+		Retention:      retentionManager,
+		Version:        version,
+		DataDir:        saver.Root,
+		SMTPAddr:       *addr,
+		StartedAt:      time.Now(),
+		UIRoot:         strings.TrimSpace(*uiDir),
+		KafkaClient:    kafkaClient,
+		SchemaRegistry: schemaRegistry,
+		RedisClient:    redisClient,
 	})
 
 	logger.Printf("deadletter %s data dir: %s", version, saver.Root)
+
+	var watcher *kafka.Watcher
+	if kafkaClient != nil {
+		watcher = kafka.NewWatcher(kafkaClient, bus, logger)
+		watcher.Start(ctx)
+		logger.Printf("kafka watcher started")
+	}
 
 	go func() {
 		if err := smtpServer.ListenAndServe(); err != nil {
@@ -83,6 +151,10 @@ func main() {
 
 	if err := apiServer.ListenAndServe(); err != nil {
 		logger.Fatalf("http server: %v", err)
+	}
+
+	if watcher != nil {
+		watcher.Stop()
 	}
 }
 
@@ -101,4 +173,11 @@ func parseOrigins(raw string) []string {
 		}
 	}
 	return origins
+}
+
+func resolveVersion() string {
+	if version := strings.TrimSpace(os.Getenv("DEADLETTER_VERSION")); version != "" {
+		return version
+	}
+	return defaultVersion
 }

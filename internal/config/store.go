@@ -9,10 +9,41 @@ import (
 	"sync"
 )
 
+// KafkaConfig holds Kafka cluster connection settings.
+type KafkaConfig struct {
+	Brokers           []string        `json:"brokers"`
+	SASL              KafkaSASLConfig `json:"sasl"`
+	TLS               KafkaTLSConfig  `json:"tls"`
+	SchemaRegistryURL string          `json:"schema_registry_url"`
+}
+
+// KafkaSASLConfig holds SASL auth settings for Kafka.
+type KafkaSASLConfig struct {
+	Enabled   bool   `json:"enabled"`
+	Mechanism string `json:"mechanism"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+}
+
+// KafkaTLSConfig holds TLS settings for Kafka.
+type KafkaTLSConfig struct {
+	Enabled            bool `json:"enabled"`
+	InsecureSkipVerify bool `json:"insecure_skip_verify"`
+}
+
+// RedisConfig holds Redis connection settings.
+type RedisConfig struct {
+	Addr     string `json:"addr"`
+	Password string `json:"password,omitempty"`
+	DB       int    `json:"db"`
+}
+
 // Settings bundles all configurable pieces of the daemon.
 type Settings struct {
 	Replay    ReplayConfig    `json:"replay"`
 	Retention RetentionConfig `json:"retention"`
+	Kafka     KafkaConfig     `json:"kafka"`
+	Redis     RedisConfig     `json:"redis"`
 }
 
 // ReplayConfig describes SMTP replay behaviour.
@@ -89,6 +120,54 @@ type RetentionConfig struct {
 // DefaultRetentionConfig returns safe defaults for retention.
 func DefaultRetentionConfig() RetentionConfig {
 	return RetentionConfig{Minutes: 3 * 24 * 60}
+}
+
+// Kafka returns the Kafka configuration.
+func (s *Store) Kafka() KafkaConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.settings.Kafka
+}
+
+// Redis returns the Redis configuration.
+func (s *Store) Redis() RedisConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.settings.Redis
+}
+
+// UpdateRedis stores new Redis settings and persists.
+func (s *Store) UpdateRedis(cfg interface{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return
+	}
+	var rc RedisConfig
+	if err := json.Unmarshal(data, &rc); err != nil {
+		return
+	}
+	s.settings.Redis = rc
+	s.persist()
+}
+
+// UpdateKafka stores new Kafka settings and persists.
+func (s *Store) UpdateKafka(cfg interface{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Accept the kafka.ClusterConfig via duck-typing to avoid circular imports.
+	// We serialize+deserialize through JSON.
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		return
+	}
+	var kc KafkaConfig
+	if err := json.Unmarshal(data, &kc); err != nil {
+		return
+	}
+	s.settings.Kafka = kc
+	s.persist()
 }
 
 // Retention returns the retention configuration.

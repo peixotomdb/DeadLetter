@@ -285,7 +285,7 @@ export function EmailDetail({
       <div className="space-y-2">
         {(textBody || textBodyError) && (
           <details className="group">
-            <summary className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground py-2">
+            <summary className="flex cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground hover:text-foreground py-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 px-1 -mx-1">
               <FileText className="h-4 w-4" />
               Plain text
               <ChevronDown className="h-3 w-3 ml-auto transition-transform group-open:rotate-180" />
@@ -322,7 +322,7 @@ export function EmailDetail({
 
         {rawHeaders && (
           <details className="group">
-            <summary className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground hover:text-foreground py-2">
+            <summary className="flex cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground hover:text-foreground py-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 px-1 -mx-1">
               <FileText className="h-4 w-4" />
               Headers
               <CopyIconButton value={rawHeaders} label="Copy" />
