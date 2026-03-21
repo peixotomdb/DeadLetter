@@ -1,0 +1,32 @@
+# Git
+.git
+.gitignore
+
+# Data & config (runtime only)
+data/
+deadletter-config.json
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node (handled in UI build stage)
+deadletter-ui/node_modules
+deadletter-ui/.next
+deadletter-ui/out
+
+# Docker
+docker-compose*.yml
+Dockerfile
+
+# Scripts & docs
+*.md
+*.py
+send_kafka.py
+LICENSE

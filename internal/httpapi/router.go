@@ -12,7 +12,7 @@ func (s *Server) buildRouter() *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	corsConfig := cors.Config{
-		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodOptions},
+		AllowMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodOptions},
 		AllowHeaders: []string{"*"},
 	}
 	if len(s.Origins) == 0 {
@@ -48,6 +48,47 @@ func (s *Server) buildRouter() *gin.Engine {
 	router.POST("/replay", s.handleReplay)
 	router.POST("/retention/cleanup", s.handleRunCleanup)
 	router.POST("/retention/cleanup/all", s.handleRunCleanupAll)
+
+	// Kafka routes
+	kafkaGroup := router.Group("/kafka")
+	{
+		kafkaGroup.GET("/config", s.handleGetKafkaConfig)
+		kafkaGroup.PUT("/config", s.handleUpdateKafkaConfig)
+		kafkaGroup.GET("/brokers", s.handleListBrokers)
+
+		kafkaGroup.GET("/topics", s.handleListTopics)
+		kafkaGroup.POST("/topics", s.handleCreateTopic)
+		kafkaGroup.GET("/topics/:name", s.handleGetTopic)
+		kafkaGroup.DELETE("/topics/:name", s.handleDeleteTopic)
+		kafkaGroup.GET("/topics/:name/messages", s.handleBrowseMessages)
+		kafkaGroup.GET("/topics/:name/tail", s.handleTailMessages)
+		kafkaGroup.POST("/topics/:name/messages", s.handleProduceMessage)
+
+		kafkaGroup.GET("/consumers", s.handleListConsumerGroups)
+		kafkaGroup.GET("/consumers/:groupId", s.handleGetConsumerGroup)
+		kafkaGroup.POST("/consumers/:groupId/reset", s.handleResetOffsets)
+
+		kafkaGroup.GET("/schemas", s.handleListSchemas)
+		kafkaGroup.GET("/schemas/:subject", s.handleGetSchema)
+		kafkaGroup.POST("/schemas/:subject", s.handleRegisterSchema)
+		kafkaGroup.DELETE("/schemas/:subject", s.handleDeleteSchema)
+
+		kafkaGroup.POST("/deserialize", s.handleDeserializeMessage)
+	}
+
+	// Redis routes
+	redisGroup := router.Group("/redis")
+	{
+		redisGroup.GET("/config", s.handleGetRedisConfig)
+		redisGroup.PUT("/config", s.handleUpdateRedisConfig)
+		redisGroup.GET("/info", s.handleRedisInfo)
+		redisGroup.GET("/channels", s.handleListRedisChannels)
+		redisGroup.POST("/publish", s.handleRedisPublish)
+		redisGroup.GET("/subscribe/:channel", s.handleRedisSubscribe)
+		redisGroup.GET("/subscribe", s.handleRedisSubscribeAll)
+		redisGroup.GET("/keys", s.handleRedisKeys)
+		redisGroup.GET("/databases", s.handleRedisDatabases)
+	}
 
 	s.attachUIRoutes(router)
 

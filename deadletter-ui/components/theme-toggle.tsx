@@ -26,7 +26,7 @@ export function ThemeToggle() {
   }
 
   return (
-    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={toggleTheme}>
+    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
       {theme === "dark" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
       <span className="sr-only">Toggle theme</span>
     </Button>

@@ -2,7 +2,7 @@
 
 import type React from "react";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/tooltip";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { getAppVersion } from "@/lib/app-version";
 import {
   Settings,
   X,
@@ -34,6 +35,11 @@ import {
   Mail,
   Globe,
   Database,
+  Box,
+  Network,
+  Shield,
+  Key,
+  Link,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -43,6 +49,10 @@ import {
   updateReplayConfig,
   updateRetentionConfig,
 } from "@/lib/api/client";
+import { fetchKafkaConfig, updateKafkaConfig } from "@/lib/api/kafka-client";
+import type { KafkaConfig } from "@/lib/api/kafka-types";
+import { fetchRedisConfig, updateRedisConfig } from "@/lib/api/redis-client";
+import type { RedisConfig } from "@/lib/api/redis-types";
 
 const emptyReplay: ReplayConfig = {
   enabled: false,
@@ -50,6 +60,19 @@ const emptyReplay: ReplayConfig = {
   port: 1025,
   helo: "deadletter",
   timeout_seconds: 30,
+};
+
+const emptyKafkaConfig: KafkaConfig = {
+  brokers: [],
+  sasl: { enabled: false, mechanism: "PLAIN", username: "", password: "" },
+  tls: { enabled: false, insecure_skip_verify: false },
+  schema_registry_url: "",
+};
+
+const emptyRedisConfig: RedisConfig = {
+  addr: "localhost:6379",
+  password: "",
+  db: 0,
 };
 
 type RetentionUnit = "minutes" | "hours" | "days";
@@ -73,9 +96,9 @@ type Props = {
 
 const tabs = [
   { id: "general", label: "General", icon: Settings },
-  { id: "server", label: "Server", icon: Globe },
-  { id: "replay", label: "Replay", icon: RefreshCw },
-  { id: "retention", label: "Retention", icon: Timer },
+  { id: "email", label: "Email", icon: Mail },
+  { id: "kafka", label: "Kafka", icon: Box },
+  { id: "redis", label: "Redis", icon: Database },
 ] as const;
 
 export function SettingsDialog({
@@ -99,12 +122,28 @@ export function SettingsDialog({
   const [cleanupRunning, setCleanupRunning] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  // Kafka state
+  const [draftKafka, setDraftKafka] = useState<KafkaConfig>(emptyKafkaConfig);
+  const [savingKafka, setSavingKafka] = useState(false);
+  const [testingKafka, setTestingKafka] = useState(false);
+  const [kafkaConnectionStatus, setKafkaConnectionStatus] = useState<
+    "idle" | "connected" | "disconnected"
+  >("idle");
+
+  // Redis state
+  const [draftRedis, setDraftRedis] = useState<RedisConfig>(emptyRedisConfig);
+  const [savingRedis, setSavingRedis] = useState(false);
+  const [testingRedis, setTestingRedis] = useState(false);
+  const [redisConnectionStatus, setRedisConnectionStatus] = useState<
+    "idle" | "connected" | "disconnected"
+  >("idle");
+
   const replayConfig = health?.replay?.config ?? emptyReplay;
   const retentionConfig = health?.retention?.config ?? { minutes: 3 * 24 * 60 };
   const effectiveRetentionMinutes =
     retentionConfig.minutes ??
     (retentionConfig.days ? retentionConfig.days * 24 * 60 : 3 * 24 * 60);
-  const version = health?.version ?? "unknown";
+  const version = health?.version ?? getAppVersion();
 
   useEffect(() => {
     if (open) {
@@ -112,6 +151,8 @@ export function SettingsDialog({
       setDraftReplay(replayConfig);
       setDraftRetentionMinutes(effectiveRetentionMinutes);
       setRetentionUnit(pickRetentionUnit(effectiveRetentionMinutes));
+      setKafkaConnectionStatus("idle");
+      setRedisConnectionStatus("idle");
     }
   }, [effectiveRetentionMinutes, open, replayConfig]);
 
@@ -204,6 +245,81 @@ export function SettingsDialog({
     }
   };
 
+  const handleKafkaTestConnection = useCallback(async () => {
+    setTestingKafka(true);
+    setKafkaConnectionStatus("idle");
+    try {
+      const config = await fetchKafkaConfig();
+      setDraftKafka(config);
+      setKafkaConnectionStatus("connected");
+      toast.success("Kafka connection verified");
+    } catch (error) {
+      setKafkaConnectionStatus("disconnected");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to connect to Kafka"
+      );
+    } finally {
+      setTestingKafka(false);
+    }
+  }, []);
+
+  const handleKafkaSave = async () => {
+    setSavingKafka(true);
+    try {
+      await updateKafkaConfig(draftKafka);
+      toast.success("Kafka configuration saved");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to save Kafka configuration"
+      );
+    } finally {
+      setSavingKafka(false);
+    }
+  };
+
+  const handleRedisTestConnection = useCallback(async () => {
+    setTestingRedis(true);
+    setRedisConnectionStatus("idle");
+    try {
+      const result = await fetchRedisConfig();
+      setDraftRedis(result.config);
+      setRedisConnectionStatus(result.connected ? "connected" : "disconnected");
+      if (result.connected) {
+        toast.success("Redis connection verified");
+      } else {
+        toast.error("Redis is not reachable");
+      }
+    } catch (error) {
+      setRedisConnectionStatus("disconnected");
+      toast.error(
+        error instanceof Error ? error.message : "Failed to connect to Redis"
+      );
+    } finally {
+      setTestingRedis(false);
+    }
+  }, []);
+
+  const handleRedisSave = async () => {
+    setSavingRedis(true);
+    try {
+      const result = await updateRedisConfig(draftRedis);
+      setRedisConnectionStatus(result.connected ? "connected" : "disconnected");
+      toast.success("Redis configuration saved");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to save Redis configuration"
+      );
+    } finally {
+      setSavingRedis(false);
+    }
+  };
+
   const timeline = health?.timeline ?? [];
 
   if (!open) return null;
@@ -216,10 +332,10 @@ export function SettingsDialog({
       {/* Settings panel - positioned top right */}
       <div
         ref={panelRef}
-        className="absolute right-4 top-4 w-[420px] max-h-[calc(100vh-2rem)] animate-in slide-in-from-top-2 fade-in-0 duration-200"
+        className="absolute right-4 top-4 w-[480px] max-h-[calc(100vh-2rem)] animate-in slide-in-from-top-2 fade-in-0 duration-200"
       >
         <div className="flex flex-col overflow-hidden rounded-2xl border border-border/50 bg-card shadow-2xl shadow-black/10">
-          <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
+          <div className="flex items-center justify-between border-b border-border/50 px-5 py-3.5">
             <div className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-foreground/5">
                 <Settings className="h-4 w-4 text-foreground/70" />
@@ -265,7 +381,7 @@ export function SettingsDialog({
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    "flex flex-1 items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium transition-colors",
+                    "flex flex-1 items-center justify-center gap-1.5 px-2 py-2.5 text-xs font-medium transition-colors",
                     isActive
                       ? "border-b-2 border-foreground text-foreground"
                       : "text-muted-foreground hover:text-foreground"
@@ -352,33 +468,32 @@ export function SettingsDialog({
               </div>
             )}
 
-            {/* Server Tab */}
-            {activeTab === "server" && (
-              <div className="space-y-2">
-                <ServerRow
-                  icon={<Mail className="h-3.5 w-3.5" />}
-                  title="SMTP"
-                  status={health?.smtp?.status ?? "unknown"}
-                  value={health?.smtp?.addr ?? "n/a"}
-                />
-                <ServerRow
-                  icon={<Globe className="h-3.5 w-3.5" />}
-                  title="HTTP API"
-                  status={health?.http?.status ?? "unknown"}
-                  value={health?.http?.addr ?? "n/a"}
-                />
-                <ServerRow
-                  icon={<Database className="h-3.5 w-3.5" />}
-                  title="Storage"
-                  status="online"
-                  value={health?.storage?.data_dir ?? "n/a"}
-                />
-              </div>
-            )}
-
-            {/* Replay Tab */}
-            {activeTab === "replay" && (
+            {/* Email Tab */}
+            {activeTab === "email" && (
               <div className="space-y-4">
+                <SectionHeader icon={<Globe className="h-3.5 w-3.5" />} title="Server Status" />
+                <div className="space-y-2">
+                  <ServerRow
+                    icon={<Mail className="h-3.5 w-3.5" />}
+                    title="SMTP"
+                    status={health?.smtp?.status ?? "unknown"}
+                    value={health?.smtp?.addr ?? "n/a"}
+                  />
+                  <ServerRow
+                    icon={<Globe className="h-3.5 w-3.5" />}
+                    title="HTTP API"
+                    status={health?.http?.status ?? "unknown"}
+                    value={health?.http?.addr ?? "n/a"}
+                  />
+                  <ServerRow
+                    icon={<Database className="h-3.5 w-3.5" />}
+                    title="Storage"
+                    status="online"
+                    value={health?.storage?.data_dir ?? "n/a"}
+                  />
+                </div>
+
+                <SectionHeader icon={<RefreshCw className="h-3.5 w-3.5" />} title="Replay" />
                 <div className="flex items-center justify-between rounded-xl bg-muted/30 p-3">
                   <div className="flex items-center gap-2.5">
                     <RefreshCw className="h-4 w-4 text-muted-foreground" />
@@ -452,14 +567,10 @@ export function SettingsDialog({
                   disabled={savingReplay || !draftReplay.enabled}
                   onClick={handleReplaySave}
                 >
-                  {savingReplay ? "Saving…" : "Save configuration"}
+                  {savingReplay ? "Saving..." : "Save configuration"}
                 </Button>
-              </div>
-            )}
 
-            {/* Retention Tab */}
-            {activeTab === "retention" && (
-              <div className="space-y-4">
+                <SectionHeader icon={<Timer className="h-3.5 w-3.5" />} title="Retention" />
                 <div className="flex items-center gap-2.5 rounded-xl bg-muted/30 p-3">
                   <Timer className="h-4 w-4 text-muted-foreground" />
                   <div>
@@ -528,13 +639,388 @@ export function SettingsDialog({
                   disabled={savingRetention}
                   onClick={handleRetentionSave}
                 >
-                  {savingRetention ? "Saving…" : "Save retention policy"}
+                  {savingRetention ? "Saving..." : "Save retention policy"}
                 </Button>
+              </div>
+            )}
+
+            {/* Kafka Tab */}
+            {activeTab === "kafka" && (
+              <div className="space-y-4">
+                {/* Cluster Connection */}
+                <div className="space-y-3">
+                  <SectionHeader icon={<Network className="h-3.5 w-3.5" />} title="Cluster Connection" />
+
+                  <div className="rounded-xl border border-border/40 bg-muted/20 p-3 space-y-3">
+                    <div>
+                      <Label className="mb-1.5 block text-[10px] text-muted-foreground">
+                        Brokers
+                      </Label>
+                      <Input
+                        type="text"
+                        placeholder="broker1:9092, broker2:9092"
+                        value={draftKafka.brokers.join(", ")}
+                        onChange={(e) =>
+                          setDraftKafka({
+                            ...draftKafka,
+                            brokers: e.target.value
+                              .split(",")
+                              .map((b) => b.trim())
+                              .filter(Boolean),
+                          })
+                        }
+                        className="h-9 text-xs font-mono"
+                      />
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        Comma-separated list of broker addresses
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* SASL Authentication */}
+                <div className="space-y-3">
+                  <SectionHeader icon={<Key className="h-3.5 w-3.5" />} title="SASL Authentication" />
+
+                  <div className="rounded-xl border border-border/40 bg-muted/20 p-3 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <Shield className="h-4 w-4 text-muted-foreground" />
+                        <div>
+                          <p className="text-xs font-medium text-foreground">
+                            Enable SASL
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            Authenticate with the cluster
+                          </p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={draftKafka.sasl.enabled}
+                        onCheckedChange={(checked) =>
+                          setDraftKafka({
+                            ...draftKafka,
+                            sasl: { ...draftKafka.sasl, enabled: checked },
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div
+                      className={cn(
+                        "space-y-3",
+                        !draftKafka.sasl.enabled && "pointer-events-none opacity-50"
+                      )}
+                    >
+                      <div>
+                        <Label className="mb-1.5 block text-[10px] text-muted-foreground">
+                          Mechanism
+                        </Label>
+                        <Select
+                          value={draftKafka.sasl.mechanism}
+                          onValueChange={(val) =>
+                            setDraftKafka({
+                              ...draftKafka,
+                              sasl: { ...draftKafka.sasl, mechanism: val },
+                            })
+                          }
+                        >
+                          <SelectTrigger className="h-9 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent
+                            onPointerDownOutside={(e) => e.preventDefault()}
+                            onInteractOutside={(e) => e.preventDefault()}
+                          >
+                            <SelectItem value="PLAIN">PLAIN</SelectItem>
+                            <SelectItem value="SCRAM-SHA-256">SCRAM-SHA-256</SelectItem>
+                            <SelectItem value="SCRAM-SHA-512">SCRAM-SHA-512</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <FieldInput
+                          label="Username"
+                          value={draftKafka.sasl.username}
+                          onChange={(e) =>
+                            setDraftKafka({
+                              ...draftKafka,
+                              sasl: { ...draftKafka.sasl, username: e.target.value },
+                            })
+                          }
+                          mono
+                        />
+                        <FieldInput
+                          label="Password"
+                          value={draftKafka.sasl.password}
+                          onChange={(e) =>
+                            setDraftKafka({
+                              ...draftKafka,
+                              sasl: { ...draftKafka.sasl, password: e.target.value },
+                            })
+                          }
+                          type="password"
+                          mono
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* TLS */}
+                <div className="space-y-3">
+                  <SectionHeader icon={<Shield className="h-3.5 w-3.5" />} title="TLS Encryption" />
+
+                  <div className="rounded-xl border border-border/40 bg-muted/20 p-3 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <Shield className="h-4 w-4 text-muted-foreground" />
+                        <div>
+                          <p className="text-xs font-medium text-foreground">
+                            Enable TLS
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            Encrypt broker connections
+                          </p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={draftKafka.tls.enabled}
+                        onCheckedChange={(checked) =>
+                          setDraftKafka({
+                            ...draftKafka,
+                            tls: { ...draftKafka.tls, enabled: checked },
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div
+                      className={cn(
+                        "flex items-center justify-between",
+                        !draftKafka.tls.enabled && "pointer-events-none opacity-50"
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className="h-4 w-4" />
+                        <div>
+                          <p className="text-xs font-medium text-foreground">
+                            Skip TLS verification
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            Insecure — for development only
+                          </p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={draftKafka.tls.insecure_skip_verify}
+                        onCheckedChange={(checked) =>
+                          setDraftKafka({
+                            ...draftKafka,
+                            tls: { ...draftKafka.tls, insecure_skip_verify: checked },
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Schema Registry */}
+                <div className="space-y-3">
+                  <SectionHeader icon={<Link className="h-3.5 w-3.5" />} title="Schema Registry" />
+
+                  <div className="rounded-xl border border-border/40 bg-muted/20 p-3">
+                    <div>
+                      <Label className="mb-1.5 block text-[10px] text-muted-foreground">
+                        Registry URL
+                      </Label>
+                      <Input
+                        type="text"
+                        placeholder="http://localhost:8081"
+                        value={draftKafka.schema_registry_url}
+                        onChange={(e) =>
+                          setDraftKafka({
+                            ...draftKafka,
+                            schema_registry_url: e.target.value,
+                          })
+                        }
+                        className="h-9 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Connection status indicator */}
+                {kafkaConnectionStatus !== "idle" && (
+                  <div
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg px-3 py-2 text-[11px]",
+                      kafkaConnectionStatus === "connected"
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : "bg-destructive/10 text-destructive"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-2 w-2 rounded-full",
+                        kafkaConnectionStatus === "connected"
+                          ? "bg-emerald-500"
+                          : "bg-destructive"
+                      )}
+                    />
+                    {kafkaConnectionStatus === "connected"
+                      ? "Connected to Kafka cluster"
+                      : "Unable to connect to Kafka cluster"}
+                  </div>
+                )}
+
+                {/* Action buttons */}
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-9 text-xs"
+                    disabled={testingKafka}
+                    onClick={handleKafkaTestConnection}
+                  >
+                    {testingKafka ? "Testing..." : "Test Connection"}
+                  </Button>
+                  <Button
+                    className="flex-1 h-9 text-xs"
+                    disabled={savingKafka}
+                    onClick={handleKafkaSave}
+                  >
+                    {savingKafka ? "Saving..." : "Save configuration"}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Redis Tab */}
+            {activeTab === "redis" && (
+              <div className="space-y-4">
+                {/* Connection */}
+                <div className="space-y-3">
+                  <SectionHeader icon={<Network className="h-3.5 w-3.5" />} title="Connection" />
+
+                  <div className="rounded-xl border border-border/40 bg-muted/20 p-3 space-y-3">
+                    <div>
+                      <Label className="mb-1.5 block text-[10px] text-muted-foreground">
+                        Address
+                      </Label>
+                      <Input
+                        type="text"
+                        placeholder="localhost:6379"
+                        value={draftRedis.addr}
+                        onChange={(e) =>
+                          setDraftRedis({ ...draftRedis, addr: e.target.value })
+                        }
+                        className="h-9 text-xs font-mono"
+                      />
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        host:port of the Redis server
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="mb-1.5 block text-[10px] text-muted-foreground">
+                          Password
+                        </Label>
+                        <Input
+                          type="password"
+                          placeholder="(optional)"
+                          value={draftRedis.password ?? ""}
+                          onChange={(e) =>
+                            setDraftRedis({ ...draftRedis, password: e.target.value })
+                          }
+                          className="h-9 text-xs font-mono"
+                        />
+                      </div>
+                      <div>
+                        <Label className="mb-1.5 block text-[10px] text-muted-foreground">
+                          Database
+                        </Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={15}
+                          value={draftRedis.db}
+                          onChange={(e) =>
+                            setDraftRedis({ ...draftRedis, db: Number(e.target.value) })
+                          }
+                          className="h-9 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Connection status indicator */}
+                {redisConnectionStatus !== "idle" && (
+                  <div
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg px-3 py-2 text-[11px]",
+                      redisConnectionStatus === "connected"
+                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : "bg-destructive/10 text-destructive"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-2 w-2 rounded-full",
+                        redisConnectionStatus === "connected"
+                          ? "bg-emerald-500"
+                          : "bg-destructive"
+                      )}
+                    />
+                    {redisConnectionStatus === "connected"
+                      ? "Connected to Redis"
+                      : "Unable to connect to Redis"}
+                  </div>
+                )}
+
+                {/* Action buttons */}
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-9 text-xs"
+                    disabled={testingRedis}
+                    onClick={handleRedisTestConnection}
+                  >
+                    {testingRedis ? "Testing..." : "Test Connection"}
+                  </Button>
+                  <Button
+                    className="flex-1 h-9 text-xs"
+                    disabled={savingRedis}
+                    onClick={handleRedisSave}
+                  >
+                    {savingRedis ? "Saving..." : "Save configuration"}
+                  </Button>
+                </div>
               </div>
             )}
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function SectionHeader({
+  icon,
+  title,
+}: {
+  icon: React.ReactNode;
+  title: string;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-muted-foreground">{icon}</span>
+      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        {title}
+      </p>
+      <div className="flex-1 border-t border-border/30" />
     </div>
   );
 }
@@ -602,7 +1088,7 @@ function FieldInput({
   label: string;
   value: string | number;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  type?: "text" | "number";
+  type?: "text" | "number" | "password";
   mono?: boolean;
 }) {
   return (

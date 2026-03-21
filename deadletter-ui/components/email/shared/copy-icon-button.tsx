@@ -30,7 +30,7 @@ export function CopyIconButton({ value, label }: CopyIconButtonProps) {
       type="button"
       onClick={handleCopy}
       disabled={!hasValue}
-      className="group relative inline-flex h-7 w-7 items-center justify-center rounded-full border border-border/70 text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+      className="group relative inline-flex h-7 w-7 items-center justify-center rounded-full border border-border/70 text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <Copy className="h-3.5 w-3.5" />
       <span className="sr-only">{label}</span>
