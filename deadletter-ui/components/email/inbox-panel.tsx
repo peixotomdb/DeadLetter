@@ -3,7 +3,7 @@
 import type React from "react"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Inbox, Search, RefreshCcw, TriangleAlert, Clock, ChevronDown, Check } from "lucide-react"
+import { Inbox, Search, RefreshCcw, TriangleAlert, Clock, ChevronDown, Check, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils"
 import type { EmailRecord, HealthResponse } from "@/lib/api/types"
 import { formatTimestamp, getSenderInitials } from "@/lib/format"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
 const VIRTUAL_ROW_HEIGHT = 80
 const VIRTUAL_OVERSCAN = 6
@@ -65,6 +66,9 @@ type InboxPanelProps = {
   replayErrorIds: Set<string>
   selectedEmailId?: string
   onSelectEmail: (email: EmailRecord) => void
+  onRefresh: () => void
+  onRunCleanup: (scope: "retention" | "all") => void
+  cleanupLoading: boolean
 }
 
 export function InboxPanel({
@@ -87,6 +91,9 @@ export function InboxPanel({
   replayErrorIds,
   selectedEmailId,
   onSelectEmail,
+  onRefresh,
+  onRunCleanup,
+  cleanupLoading,
 }: InboxPanelProps) {
   const listViewportRef = useRef<HTMLDivElement>(null)
   const [listViewportHeight, setListViewportHeight] = useState(0)
@@ -184,6 +191,44 @@ export function InboxPanel({
             <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
               {filteredEmails.length}
             </Badge>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={onRefresh}
+              aria-label="Refresh inbox"
+            >
+              <RefreshCcw className={cn("h-3.5 w-3.5", listLoading && "animate-spin")} />
+            </Button>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 hover:text-destructive"
+                  disabled={cleanupLoading}
+                  aria-label="Delete emails"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-40 p-1">
+                <button
+                  type="button"
+                  className="w-full rounded-sm px-2 py-1.5 text-xs text-left hover:bg-destructive/10 hover:text-destructive transition-colors"
+                  onClick={() => onRunCleanup("retention")}
+                >
+                  Expired only
+                </button>
+                <button
+                  type="button"
+                  className="w-full rounded-sm px-2 py-1.5 text-xs text-left hover:bg-destructive/10 hover:text-destructive transition-colors"
+                  onClick={() => onRunCleanup("all")}
+                >
+                  Delete all
+                </button>
+              </PopoverContent>
+            </Popover>
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -281,7 +326,7 @@ export function InboxPanel({
                     onClick={() => onSelectEmail(email)}
                     aria-current={isSelected ? "true" : undefined}
                     className={cn(
-                      "relative w-full px-3 py-2.5 text-left transition-all focus-visible:outline-none",
+                      "relative w-full px-3 py-2.5 text-left select-none transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
                       "border-l-2 border-transparent",
                       isSelected ? "bg-background border-l-primary" : "hover:bg-background/60",
                       isFresh && "animate-in fade-in slide-in-from-left-2 duration-200",

@@ -26,8 +26,8 @@ func (s *Server) attachUIRoutes(router *gin.Engine) {
 		}
 
 		target := sanitizeUIPath(c.Request.URL.Path)
-		if shouldServeIndex(s.UIRoot, target) {
-			target = "/index.html"
+		if serve, resolved := shouldServeIndex(s.UIRoot, target); serve {
+			target = resolved
 		}
 
 		full := filepath.Join(s.UIRoot, strings.TrimPrefix(target, "/"))
@@ -54,18 +54,35 @@ func sanitizeUIPath(p string) string {
 	return cleaned
 }
 
-func shouldServeIndex(root, target string) bool {
+func shouldServeIndex(root, target string) (bool, string) {
 	if target == "/index.html" {
-		return false
+		return false, ""
 	}
 	if ext := path.Ext(target); ext != "" {
-		return false
+		return false, ""
 	}
 
-	full := filepath.Join(root, strings.TrimPrefix(target, "/"))
+	trimmed := strings.TrimPrefix(target, "/")
+
+	// Check for Next.js static export route files: /kafka → kafka.html or kafka/index.html
+	if trimmed != "" {
+		// Try {route}.html first (e.g., kafka.html)
+		routeHTML := filepath.Join(root, trimmed+".html")
+		if _, err := os.Stat(routeHTML); err == nil {
+			return true, "/" + trimmed + ".html"
+		}
+		// Try {route}/index.html (e.g., kafka/index.html)
+		routeIndex := filepath.Join(root, trimmed, "index.html")
+		if _, err := os.Stat(routeIndex); err == nil {
+			return true, "/" + trimmed + "/index.html"
+		}
+	}
+
+	full := filepath.Join(root, trimmed)
 	info, err := os.Stat(full)
 	if err == nil && !info.IsDir() {
-		return false
+		return false, ""
 	}
-	return true
+	// Fallback to root index.html
+	return true, "/index.html"
 }

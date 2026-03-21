@@ -6,6 +6,8 @@ import (
 
 	"github.com/peixotomdb/deadletter/internal/config"
 	"github.com/peixotomdb/deadletter/internal/events"
+	"github.com/peixotomdb/deadletter/internal/kafka"
+	redisclient "github.com/peixotomdb/deadletter/internal/redis"
 	"github.com/peixotomdb/deadletter/internal/replay"
 	"github.com/peixotomdb/deadletter/internal/retention"
 	"github.com/peixotomdb/deadletter/internal/storage"
@@ -26,25 +28,31 @@ type Server struct {
 	DataDir       string
 	SMTPAddr      string
 	StartedAt     time.Time
-	UIRoot        string
+	UIRoot         string
+	KafkaClient    *kafka.Client
+	SchemaRegistry *kafka.SchemaRegistryClient
+	RedisClient    *redisclient.Client
 }
 
 // Options drives the HTTP API server configuration.
 type Options struct {
-	Addr          string
-	Logger        *log.Logger
-	Saver         *storage.Saver
-	Index         *storage.Index
-	Events        *events.Bus
-	Origins       []string
-	ConfigStore   *config.Store
-	ReplayService *replay.Service
-	Retention     *retention.Manager
-	Version       string
-	DataDir       string
-	SMTPAddr      string
-	StartedAt     time.Time
-	UIRoot        string
+	Addr           string
+	Logger         *log.Logger
+	Saver          *storage.Saver
+	Index          *storage.Index
+	Events         *events.Bus
+	Origins        []string
+	ConfigStore    *config.Store
+	ReplayService  *replay.Service
+	Retention      *retention.Manager
+	Version        string
+	DataDir        string
+	SMTPAddr       string
+	StartedAt      time.Time
+	UIRoot         string
+	KafkaClient    *kafka.Client
+	SchemaRegistry *kafka.SchemaRegistryClient
+	RedisClient    *redisclient.Client
 }
 
 // NewServer configures a new HTTP API server backed by the storage layer.
@@ -72,7 +80,10 @@ func NewServer(opts Options) *Server {
 		DataDir:       opts.DataDir,
 		SMTPAddr:      opts.SMTPAddr,
 		StartedAt:     opts.StartedAt,
-		UIRoot:        opts.UIRoot,
+		UIRoot:         opts.UIRoot,
+		KafkaClient:    opts.KafkaClient,
+		SchemaRegistry: opts.SchemaRegistry,
+		RedisClient:    opts.RedisClient,
 	}
 }
 
