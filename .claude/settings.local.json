@@ -32,7 +32,8 @@
       "Bash(echo \"exit: $?\")",
       "Bash(docker system:*)",
       "Bash(docker builder:*)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "Bash(npx tsc:*)"
     ]
   }
 }

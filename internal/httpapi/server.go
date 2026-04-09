@@ -11,6 +11,7 @@ import (
 	"github.com/peixotomdb/deadletter/internal/replay"
 	"github.com/peixotomdb/deadletter/internal/retention"
 	"github.com/peixotomdb/deadletter/internal/storage"
+	"github.com/peixotomdb/deadletter/internal/webhook"
 )
 
 // Server encapsulates the HTTP API dependencies.
@@ -28,31 +29,37 @@ type Server struct {
 	DataDir       string
 	SMTPAddr      string
 	StartedAt     time.Time
-	UIRoot         string
-	KafkaClient    *kafka.Client
-	SchemaRegistry *kafka.SchemaRegistryClient
-	RedisClient    *redisclient.Client
+	UIRoot             string
+	KafkaClient        *kafka.Client
+	SchemaRegistry     *kafka.SchemaRegistryClient
+	RedisClient        *redisclient.Client
+	WebhookStore       *webhook.Store
+	WebhookIndex       *webhook.Index
+	WebhookForwarder   *webhook.Forwarder
 }
 
 // Options drives the HTTP API server configuration.
 type Options struct {
-	Addr           string
-	Logger         *log.Logger
-	Saver          *storage.Saver
-	Index          *storage.Index
-	Events         *events.Bus
-	Origins        []string
-	ConfigStore    *config.Store
-	ReplayService  *replay.Service
-	Retention      *retention.Manager
-	Version        string
-	DataDir        string
-	SMTPAddr       string
-	StartedAt      time.Time
-	UIRoot         string
-	KafkaClient    *kafka.Client
-	SchemaRegistry *kafka.SchemaRegistryClient
-	RedisClient    *redisclient.Client
+	Addr               string
+	Logger             *log.Logger
+	Saver              *storage.Saver
+	Index              *storage.Index
+	Events             *events.Bus
+	Origins            []string
+	ConfigStore        *config.Store
+	ReplayService      *replay.Service
+	Retention          *retention.Manager
+	Version            string
+	DataDir            string
+	SMTPAddr           string
+	StartedAt          time.Time
+	UIRoot             string
+	KafkaClient        *kafka.Client
+	SchemaRegistry     *kafka.SchemaRegistryClient
+	RedisClient        *redisclient.Client
+	WebhookStore       *webhook.Store
+	WebhookIndex       *webhook.Index
+	WebhookForwarder   *webhook.Forwarder
 }
 
 // NewServer configures a new HTTP API server backed by the storage layer.
@@ -80,10 +87,13 @@ func NewServer(opts Options) *Server {
 		DataDir:       opts.DataDir,
 		SMTPAddr:      opts.SMTPAddr,
 		StartedAt:     opts.StartedAt,
-		UIRoot:         opts.UIRoot,
-		KafkaClient:    opts.KafkaClient,
-		SchemaRegistry: opts.SchemaRegistry,
-		RedisClient:    opts.RedisClient,
+		UIRoot:           opts.UIRoot,
+		KafkaClient:      opts.KafkaClient,
+		SchemaRegistry:   opts.SchemaRegistry,
+		RedisClient:      opts.RedisClient,
+		WebhookStore:     opts.WebhookStore,
+		WebhookIndex:     opts.WebhookIndex,
+		WebhookForwarder: opts.WebhookForwarder,
 	}
 }
 
