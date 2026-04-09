@@ -90,6 +90,26 @@ func (s *Server) buildRouter() *gin.Engine {
 		redisGroup.GET("/databases", s.handleRedisDatabases)
 	}
 
+	// Webhook API routes
+	webhookAPI := router.Group("/webhook")
+	{
+		webhookAPI.GET("/requests", s.handleListWebhooks)
+		webhookAPI.GET("/requests/:id", s.handleGetWebhook)
+		webhookAPI.POST("/replay", s.handleReplayWebhook)
+		webhookAPI.GET("/config", s.handleGetWebhookConfig)
+		webhookAPI.PUT("/config", s.handleUpdateWebhookConfig)
+		webhookAPI.POST("/cleanup", s.handleCleanupWebhooks)
+		webhookAPI.GET("/events", s.handleWebhookEvents)
+	}
+
+	// Webhook catch-all: captures any request to /webhooks/**
+	webhookCatchAll := func(c *gin.Context) { s.handleWebhookCatchAll(c) }
+	router.GET("/webhooks/*path", webhookCatchAll)
+	router.POST("/webhooks/*path", webhookCatchAll)
+	router.PUT("/webhooks/*path", webhookCatchAll)
+	router.PATCH("/webhooks/*path", webhookCatchAll)
+	router.DELETE("/webhooks/*path", webhookCatchAll)
+
 	s.attachUIRoutes(router)
 
 	return router

@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect } from "react"
 import Link from "next/link"
 import { useSelectedLayoutSegment } from "next/navigation"
-import { Mail, Box, Home, Volume2, VolumeX, Settings, Database } from "lucide-react"
+import { Mail, Box, Home, Volume2, VolumeX, Settings, Database, Webhook } from "lucide-react"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,6 +20,7 @@ const NAV_ITEMS = [
   { href: "/emails", label: "Email", icon: Mail },
   { href: "/kafka", label: "Kafka", icon: Box },
   { href: "/redis", label: "Redis", icon: Database },
+  { href: "/webhooks", label: "Webhooks", icon: Webhook },
 ] as const
 
 export function NavHeader() {
