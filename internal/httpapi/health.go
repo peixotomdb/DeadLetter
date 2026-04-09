@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/peixotomdb/deadletter/internal/config"
 	"github.com/peixotomdb/deadletter/internal/storage"
+	"github.com/peixotomdb/deadletter/internal/webhook"
 )
 
 type healthResponse struct {
@@ -19,6 +20,12 @@ type healthResponse struct {
 	Storage       storageStatus    `json:"storage"`
 	Replay        replayHealthInfo `json:"replay"`
 	Retention     retentionInfo    `json:"retention"`
+	Webhooks      webhookHealthInfo `json:"webhooks"`
+}
+
+type webhookHealthInfo struct {
+	Metrics  webhook.Metrics       `json:"metrics"`
+	Config   config.WebhookConfig  `json:"config"`
 }
 
 type componentStatus struct {
@@ -67,9 +74,14 @@ func (s *Server) handleHealth(c *gin.Context) {
 	if s.ConfigStore != nil {
 		resp.Replay.Config = s.ConfigStore.Replay()
 		resp.Retention.Config = s.ConfigStore.Retention()
+		resp.Webhooks.Config = s.ConfigStore.Webhook()
 	} else {
 		resp.Replay.Config = config.DefaultReplayConfig()
 		resp.Retention.Config = config.DefaultRetentionConfig()
+		resp.Webhooks.Config = config.DefaultWebhookConfig()
+	}
+	if s.WebhookIndex != nil {
+		resp.Webhooks.Metrics = s.WebhookIndex.MetricsSnapshot()
 	}
 
 	c.JSON(http.StatusOK, resp)

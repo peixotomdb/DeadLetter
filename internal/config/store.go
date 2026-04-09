@@ -38,12 +38,51 @@ type RedisConfig struct {
 	DB       int    `json:"db"`
 }
 
+// WebhookConfig holds webhook capture settings.
+type WebhookConfig struct {
+	Forward WebhookForwardConfig `json:"forward"`
+	Response WebhookResponseConfig `json:"response"`
+}
+
+// WebhookForwardConfig holds forwarding settings.
+type WebhookForwardConfig struct {
+	Enabled        bool   `json:"enabled"`
+	TargetURL      string `json:"target_url"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+	RetryCount     int    `json:"retry_count"`
+	RetryDelayMs   int    `json:"retry_delay_ms"`
+}
+
+// WebhookResponseConfig controls what the catch-all endpoint responds with.
+type WebhookResponseConfig struct {
+	StatusCode int    `json:"status_code"`
+	Body       string `json:"body"`
+}
+
+// DefaultWebhookConfig returns safe defaults for webhooks.
+func DefaultWebhookConfig() WebhookConfig {
+	return WebhookConfig{
+		Forward: WebhookForwardConfig{
+			Enabled:        false,
+			TargetURL:      "",
+			TimeoutSeconds: 30,
+			RetryCount:     0,
+			RetryDelayMs:   1000,
+		},
+		Response: WebhookResponseConfig{
+			StatusCode: 200,
+			Body:       `{"status":"ok"}`,
+		},
+	}
+}
+
 // Settings bundles all configurable pieces of the daemon.
 type Settings struct {
 	Replay    ReplayConfig    `json:"replay"`
 	Retention RetentionConfig `json:"retention"`
 	Kafka     KafkaConfig     `json:"kafka"`
 	Redis     RedisConfig     `json:"redis"`
+	Webhook   WebhookConfig   `json:"webhook"`
 }
 
 // ReplayConfig describes SMTP replay behaviour.
@@ -134,6 +173,39 @@ func (s *Store) Redis() RedisConfig {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.settings.Redis
+}
+
+// Webhook returns the webhook configuration.
+func (s *Store) Webhook() WebhookConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	cfg := s.settings.Webhook
+	if cfg.Response.StatusCode == 0 {
+		cfg.Response.StatusCode = 200
+	}
+	return cfg
+}
+
+// UpdateWebhook stores new webhook settings and persists.
+func (s *Store) UpdateWebhook(cfg WebhookConfig) (WebhookConfig, error) {
+	if cfg.Response.StatusCode < 100 || cfg.Response.StatusCode > 599 {
+		cfg.Response.StatusCode = 200
+	}
+	if cfg.Forward.TimeoutSeconds <= 0 {
+		cfg.Forward.TimeoutSeconds = 30
+	}
+	if cfg.Forward.RetryDelayMs <= 0 {
+		cfg.Forward.RetryDelayMs = 1000
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settings.Webhook = cfg
+
+	if err := s.persist(); err != nil {
+		return WebhookConfig{}, err
+	}
+	return s.settings.Webhook, nil
 }
 
 // UpdateRedis stores new Redis settings and persists.

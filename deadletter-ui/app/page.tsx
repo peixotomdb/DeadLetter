@@ -17,6 +17,8 @@ import {
   Database,
   Radio,
   Key,
+  Globe,
+  Send,
 } from "lucide-react"
 import { fetchHealth } from "@/lib/api/client"
 import type { HealthResponse } from "@/lib/api/types"
@@ -97,6 +99,7 @@ export default function HomePage() {
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [kafkaStatus, setKafkaStatus] = useState<{ connected: boolean; topics: number; consumers: number } | null>(null)
   const [redisStatus, setRedisStatus] = useState<{ connected: boolean; keys: number; version: string } | null>(null)
+  const [webhookStatus, setWebhookStatus] = useState<{ total: number; forwarding: boolean } | null>(null)
 
   useEffect(() => {
     fetchHealth().then(setHealth).catch(() => {})
@@ -136,6 +139,17 @@ export default function HomePage() {
         })
       })
       .catch(() => setRedisStatus({ connected: false, keys: 0, version: "—" }))
+
+    // Fetch webhook status
+    fetch(resolveApiBase() + "/webhook/config", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data: { config: { forward: { enabled: boolean } }; metrics: { total_requests: number } }) => {
+        setWebhookStatus({
+          total: data.metrics?.total_requests ?? 0,
+          forwarding: data.config?.forward?.enabled ?? false,
+        })
+      })
+      .catch(() => setWebhookStatus({ total: 0, forwarding: false }))
   }, [])
 
   function resolveApiBase() {
@@ -167,7 +181,7 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <ModuleCard
               href="/emails"
               icon={<Mail className="h-5 w-5 text-blue-500" />}
@@ -259,6 +273,38 @@ export default function HomePage() {
                   label: "Server",
                   value: "localhost:6379",
                   icon: <Network className="h-3.5 w-3.5" />,
+                },
+              ]}
+            />
+
+            <ModuleCard
+              href="/webhooks"
+              icon={<Globe className="h-5 w-5 text-violet-500" />}
+              title="Webhooks"
+              subtitle="Capture, inspect, and replay HTTP requests"
+              accentColor="bg-violet-500/10"
+              available={true}
+              tag="new"
+              stats={[
+                {
+                  label: "Status",
+                  value: "Listening",
+                  icon: <Activity className="h-3.5 w-3.5 text-emerald-500" />,
+                },
+                {
+                  label: "Captured",
+                  value: webhookStatus ? String(webhookStatus.total) : "0",
+                  icon: <Inbox className="h-3.5 w-3.5" />,
+                },
+                {
+                  label: "Forward",
+                  value: webhookStatus?.forwarding ? "On" : "Off",
+                  icon: <Send className="h-3.5 w-3.5" />,
+                },
+                {
+                  label: "Endpoint",
+                  value: "/webhooks/*",
+                  icon: <Globe className="h-3.5 w-3.5" />,
                 },
               ]}
             />

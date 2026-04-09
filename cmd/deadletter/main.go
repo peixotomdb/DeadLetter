@@ -5,6 +5,7 @@ import (
 	"flag"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/peixotomdb/deadletter/internal/retention"
 	"github.com/peixotomdb/deadletter/internal/smtp"
 	"github.com/peixotomdb/deadletter/internal/storage"
+	"github.com/peixotomdb/deadletter/internal/webhook"
 )
 
 const defaultVersion = "v1.2.0"
@@ -113,6 +115,17 @@ func main() {
 		logger.Printf("redis client configured with defaults (localhost:6379)")
 	}
 
+	// Webhook store – uses a subdirectory under data.
+	webhookStore := &webhook.Store{Root: filepath.Join(*dataDir, "webhooks")}
+	existingWebhooks, err := webhookStore.List()
+	if err != nil {
+		logger.Printf("webhook load: %v (starting fresh)", err)
+		existingWebhooks = nil
+	}
+	webhookIndex := webhook.BuildIndex(existingWebhooks)
+	webhookForwarder := webhook.NewForwarder(webhookStore, webhookIndex, logger, bus)
+	logger.Printf("webhook store ready: %d requests loaded", len(existingWebhooks))
+
 	smtpServer := smtp.NewServer(*addr, logger, saver, index, bus)
 	apiServer := httpapi.NewServer(httpapi.Options{
 		Addr:           *httpAddr,
@@ -131,7 +144,10 @@ func main() {
 		UIRoot:         strings.TrimSpace(*uiDir),
 		KafkaClient:    kafkaClient,
 		SchemaRegistry: schemaRegistry,
-		RedisClient:    redisClient,
+		RedisClient:      redisClient,
+		WebhookStore:     webhookStore,
+		WebhookIndex:     webhookIndex,
+		WebhookForwarder: webhookForwarder,
 	})
 
 	logger.Printf("deadletter %s data dir: %s", version, saver.Root)
