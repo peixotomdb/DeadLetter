@@ -37,7 +37,6 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Card } from "@/components/ui/card"
-import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -48,12 +47,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import {
   cleanupWebhooks,
@@ -61,7 +54,6 @@ import {
   fetchWebhookConfig,
   fetchWebhooks,
   replayWebhook,
-  updateWebhookConfig,
 } from "@/lib/api/webhook-client"
 import type { WebhookConfig, WebhookRequest } from "@/lib/api/webhook-types"
 import type { ServerEvent } from "@/lib/api/types"
@@ -137,7 +129,6 @@ export default function WebhooksPage() {
   const [searchQuery, setSearchQuery] = useState("")
   const [methodFilter, setMethodFilter] = useState<MethodFilter>("ALL")
   const [config, setConfig] = useState<WebhookConfig | null>(null)
-  const [configOpen, setConfigOpen] = useState(false)
   const [replayOpen, setReplayOpen] = useState(false)
   const [replayUrl, setReplayUrl] = useState("")
   const [replayLoading, setReplayLoading] = useState(false)
@@ -304,20 +295,6 @@ export default function WebhooksPage() {
     }
   }, [loadRequests])
 
-  const handleSaveConfig = useCallback(
-    async (newConfig: WebhookConfig) => {
-      try {
-        const updated = await updateWebhookConfig(newConfig)
-        setConfig(updated)
-        toast.success("Webhook config saved")
-        setConfigOpen(false)
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "save failed")
-      }
-    },
-    [],
-  )
-
   const copyToClipboard = useCallback(async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -380,37 +357,6 @@ export default function WebhooksPage() {
                 </span>
               </div>
             </div>
-
-            <div className="flex items-center gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 px-2"
-                onClick={() => loadRequests()}
-                disabled={loading}
-              >
-                <RefreshCcw className={cn("h-3.5 w-3.5 mr-1.5", loading && "animate-spin")} />
-                Refresh
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 px-2"
-                onClick={() => setConfigOpen(true)}
-              >
-                <Settings2 className="h-3.5 w-3.5 mr-1.5" />
-                Config
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-8 px-2 text-rose-500 hover:text-rose-600"
-                onClick={handleCleanup}
-              >
-                <Trash2 className="h-3.5 w-3.5 mr-1.5" />
-                Clear
-              </Button>
-            </div>
           </div>
         </div>
 
@@ -439,14 +385,34 @@ export default function WebhooksPage() {
         <div className="w-[420px] shrink-0 border-r border-border flex flex-col bg-muted/20">
           {/* Search & filters */}
           <div className="shrink-0 px-3 py-2.5 border-b border-border space-y-2 bg-background">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search path, body, IP…"
-                className="h-8 pl-8 text-xs"
-              />
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search path, body, IP…"
+                  className="h-8 pl-8 text-xs"
+                />
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={() => loadRequests()}
+                aria-label="Refresh webhooks"
+              >
+                <RefreshCcw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 hover:text-destructive"
+                onClick={handleCleanup}
+                aria-label="Delete webhooks"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
             </div>
 
             <div className="flex items-center gap-1 flex-wrap">
@@ -598,16 +564,6 @@ export default function WebhooksPage() {
         </div>
       </div>
 
-      {/* Config Dialog */}
-      {config && (
-        <ConfigDialog
-          open={configOpen}
-          onOpenChange={setConfigOpen}
-          config={config}
-          onSave={handleSaveConfig}
-        />
-      )}
-
       {/* Replay Dialog */}
       <Dialog open={replayOpen} onOpenChange={setReplayOpen}>
         <DialogContent className="max-w-md">
@@ -733,13 +689,27 @@ function WebhookDetail({
             sub={request.content_type || "no content-type"}
           />
           <MetaItem
-            icon={<Activity className="h-3.5 w-3.5" />}
-            label="Replays"
-            value={String(request.state.replay_count)}
+            icon={
+              request.verification
+                ? request.verification.valid
+                  ? <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+                  : <ShieldX className="h-3.5 w-3.5 text-rose-500" />
+                : <ShieldQuestion className="h-3.5 w-3.5" />
+            }
+            label="Signature"
+            value={
+              request.verification
+                ? request.verification.valid
+                  ? "Valid"
+                  : "Invalid"
+                : "Not verified"
+            }
             sub={
-              request.state.last_replayed
-                ? formatDistanceToNow(new Date(request.state.last_replayed), { addSuffix: true })
-                : "never replayed"
+              request.verification
+                ? request.verification.valid
+                  ? request.verification.webhook_id || "Signature matched"
+                  : request.verification.error || "Signature mismatch"
+                : "No secret configured"
             }
           />
         </div>
@@ -926,215 +896,3 @@ function MetaItem({
   )
 }
 
-// ----- Config dialog -----
-
-function ConfigDialog({
-  open,
-  onOpenChange,
-  config,
-  onSave,
-}: {
-  open: boolean
-  onOpenChange: (v: boolean) => void
-  config: WebhookConfig
-  onSave: (cfg: WebhookConfig) => Promise<void> | void
-}) {
-  const [draft, setDraft] = useState<WebhookConfig>(config)
-  const [showSecret, setShowSecret] = useState(false)
-
-  useEffect(() => {
-    setDraft(config)
-    setShowSecret(false)
-  }, [config, open])
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Settings2 className="h-4 w-4 text-violet-500" />
-            Webhook Settings
-          </DialogTitle>
-          <DialogDescription>
-            Configure forwarding to your local service and the response sent back to senders.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-5">
-          {/* Forwarding */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <Label className="text-xs font-semibold">Auto-forward</Label>
-                <p className="text-[11px] text-muted-foreground">
-                  Forward each captured request to your service
-                </p>
-              </div>
-              <Switch
-                checked={draft.forward.enabled}
-                onCheckedChange={(checked) =>
-                  setDraft({ ...draft, forward: { ...draft.forward, enabled: checked } })
-                }
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="target-url" className="text-[11px]">
-                Target URL (path will be appended)
-              </Label>
-              <Input
-                id="target-url"
-                value={draft.forward.target_url}
-                onChange={(e) =>
-                  setDraft({ ...draft, forward: { ...draft.forward, target_url: e.target.value } })
-                }
-                placeholder="http://localhost:3000"
-                className="font-mono text-xs h-8"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <Label className="text-[11px]">Timeout (s)</Label>
-                <Input
-                  type="number"
-                  value={draft.forward.timeout_seconds}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      forward: { ...draft.forward, timeout_seconds: parseInt(e.target.value) || 30 },
-                    })
-                  }
-                  className="text-xs h-8"
-                />
-              </div>
-              <div>
-                <Label className="text-[11px]">Retries</Label>
-                <Input
-                  type="number"
-                  value={draft.forward.retry_count}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      forward: { ...draft.forward, retry_count: parseInt(e.target.value) || 0 },
-                    })
-                  }
-                  className="text-xs h-8"
-                />
-              </div>
-              <div>
-                <Label className="text-[11px]">Retry delay (ms)</Label>
-                <Input
-                  type="number"
-                  value={draft.forward.retry_delay_ms}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      forward: { ...draft.forward, retry_delay_ms: parseInt(e.target.value) || 1000 },
-                    })
-                  }
-                  className="text-xs h-8"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="h-px bg-border" />
-
-          {/* Verification */}
-          <div className="space-y-3">
-            <div>
-              <Label className="text-xs font-semibold">Signature Verification</Label>
-              <p className="text-[11px] text-muted-foreground">
-                Standard Webhooks secret to verify incoming signatures. Accepts Base64 or plain text.
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="verification-secret" className="text-[11px]">
-                Secret
-              </Label>
-              <div className="relative">
-                <Input
-                  id="verification-secret"
-                  type={showSecret ? "text" : "password"}
-                  value={draft.verification_secret}
-                  onChange={(e) =>
-                    setDraft({ ...draft, verification_secret: e.target.value })
-                  }
-                  placeholder="WYjlfOHVloHuNSJymgft3hIRmAx4UAKC"
-                  className="font-mono text-xs h-8 pr-9"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowSecret(!showSecret)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  {showSecret ? (
-                    <EyeOff className="h-3.5 w-3.5" />
-                  ) : (
-                    <Eye className="h-3.5 w-3.5" />
-                  )}
-                </button>
-              </div>
-              <p className="text-[10px] text-muted-foreground">
-                Leave empty to disable verification. Webhooks with{" "}
-                <code className="text-[9px]">Webhook-Id</code>,{" "}
-                <code className="text-[9px]">Webhook-Timestamp</code>,{" "}
-                <code className="text-[9px]">Webhook-Signature</code> headers will be verified.
-              </p>
-            </div>
-          </div>
-
-          <div className="h-px bg-border" />
-
-          {/* Response */}
-          <div className="space-y-3">
-            <div>
-              <Label className="text-xs font-semibold">Response to sender</Label>
-              <p className="text-[11px] text-muted-foreground">
-                What deadLetter responds with when receiving a webhook
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <Label className="text-[11px]">Status code</Label>
-                <Input
-                  type="number"
-                  value={draft.response.status_code}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      response: { ...draft.response, status_code: parseInt(e.target.value) || 200 },
-                    })
-                  }
-                  className="text-xs h-8"
-                />
-              </div>
-              <div className="col-span-2">
-                <Label className="text-[11px]">Body</Label>
-                <Input
-                  value={draft.response.body}
-                  onChange={(e) =>
-                    setDraft({ ...draft, response: { ...draft.response, body: e.target.value } })
-                  }
-                  className="font-mono text-xs h-8"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <DialogFooter>
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button size="sm" onClick={() => onSave(draft)}>
-            Save settings
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
