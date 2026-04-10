@@ -82,6 +82,14 @@ func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 		},
 	}
 
+	// Standard Webhooks signature verification
+	if s.ConfigStore != nil {
+		secret := s.ConfigStore.Webhook().VerificationSecret
+		if secret != "" {
+			req.Verification = webhook.VerifyStandardWebhook(secret, headers, string(bodyBytes))
+		}
+	}
+
 	// Persist and index
 	if err := s.WebhookStore.Save(req); err != nil {
 		s.Logger.Printf("[deadletter] webhook save error: %v", err)

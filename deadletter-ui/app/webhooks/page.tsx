@@ -11,6 +11,8 @@ import {
   Clock,
   Code2,
   Copy,
+  Eye,
+  EyeOff,
   Filter,
   Globe,
   Inbox,
@@ -21,6 +23,9 @@ import {
   Search,
   Send,
   Settings2,
+  ShieldCheck,
+  ShieldX,
+  ShieldQuestion,
   Trash2,
   TriangleAlert,
   Wifi,
@@ -523,7 +528,14 @@ export default function WebhooksPage() {
                             <code className="text-xs font-mono font-medium text-foreground truncate">
                               {req.path}
                             </code>
-                            {req.forward_result &&
+                            {req.verification && (
+                            req.verification.valid ? (
+                              <ShieldCheck className="h-3 w-3 text-emerald-500 shrink-0" title="Signature valid" />
+                            ) : (
+                              <ShieldX className="h-3 w-3 text-rose-500 shrink-0" title={req.verification.error || "Signature invalid"} />
+                            )
+                          )}
+                          {req.forward_result &&
                               (req.forward_result.error ? (
                                 <XCircle className="h-3 w-3 text-rose-500 shrink-0" />
                               ) : (
@@ -732,6 +744,35 @@ function WebhookDetail({
           />
         </div>
 
+        {/* Verification result */}
+        {request.verification && (
+          <div
+            className={cn(
+              "mt-4 px-3 py-2 rounded-md border text-xs flex items-center gap-2",
+              request.verification.valid
+                ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-600 dark:text-emerald-400"
+                : "border-rose-500/30 bg-rose-500/5 text-rose-600 dark:text-rose-400",
+            )}
+          >
+            {request.verification.valid ? (
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ShieldX className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="font-medium">Signature:</span>
+            {request.verification.valid ? (
+              <span>Valid</span>
+            ) : (
+              <span>{request.verification.error || "Invalid"}</span>
+            )}
+            {request.verification.webhook_id && (
+              <code className="font-mono truncate ml-auto opacity-70">
+                ID: {request.verification.webhook_id}
+              </code>
+            )}
+          </div>
+        )}
+
         {/* Forward result */}
         {request.forward_result && (
           <div
@@ -899,9 +940,11 @@ function ConfigDialog({
   onSave: (cfg: WebhookConfig) => Promise<void> | void
 }) {
   const [draft, setDraft] = useState<WebhookConfig>(config)
+  const [showSecret, setShowSecret] = useState(false)
 
   useEffect(() => {
     setDraft(config)
+    setShowSecret(false)
   }, [config, open])
 
   return (
@@ -993,6 +1036,53 @@ function ConfigDialog({
                   className="text-xs h-8"
                 />
               </div>
+            </div>
+          </div>
+
+          <div className="h-px bg-border" />
+
+          {/* Verification */}
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs font-semibold">Signature Verification</Label>
+              <p className="text-[11px] text-muted-foreground">
+                Standard Webhooks secret to verify incoming signatures. Accepts Base64 or plain text.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="verification-secret" className="text-[11px]">
+                Secret
+              </Label>
+              <div className="relative">
+                <Input
+                  id="verification-secret"
+                  type={showSecret ? "text" : "password"}
+                  value={draft.verification_secret}
+                  onChange={(e) =>
+                    setDraft({ ...draft, verification_secret: e.target.value })
+                  }
+                  placeholder="WYjlfOHVloHuNSJymgft3hIRmAx4UAKC"
+                  className="font-mono text-xs h-8 pr-9"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowSecret(!showSecret)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showSecret ? (
+                    <EyeOff className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                Leave empty to disable verification. Webhooks with{" "}
+                <code className="text-[9px]">Webhook-Id</code>,{" "}
+                <code className="text-[9px]">Webhook-Timestamp</code>,{" "}
+                <code className="text-[9px]">Webhook-Signature</code> headers will be verified.
+              </p>
             </div>
           </div>
 
