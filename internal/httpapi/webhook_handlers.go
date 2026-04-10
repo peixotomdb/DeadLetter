@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -21,6 +23,23 @@ func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 	if s.WebhookStore == nil || s.WebhookIndex == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "webhook module not configured"})
 		return
+	}
+
+	// If this is a browser navigating to the webhooks UI page, serve the UI instead of capturing
+	if c.Request.Method == http.MethodGet && s.UIRoot != "" {
+		rawPath := strings.TrimPrefix(c.Request.URL.Path, "/webhooks")
+		if rawPath == "" || rawPath == "/" {
+			accept := c.GetHeader("Accept")
+			if strings.Contains(accept, "text/html") {
+				for _, name := range []string{"webhooks.html", "webhook.html"} {
+					fp := filepath.Join(s.UIRoot, name)
+					if _, err := os.Stat(fp); err == nil {
+						c.File(fp)
+						return
+					}
+				}
+			}
+		}
 	}
 
 	// Read body
