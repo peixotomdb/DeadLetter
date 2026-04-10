@@ -8,5 +8,37 @@
   },
   "retention": {
     "minutes": 2880
+  },
+  "kafka": {
+    "brokers": null,
+    "sasl": {
+      "enabled": false,
+      "mechanism": "",
+      "username": "",
+      "password": ""
+    },
+    "tls": {
+      "enabled": false,
+      "insecure_skip_verify": false
+    },
+    "schema_registry_url": ""
+  },
+  "redis": {
+    "addr": "",
+    "db": 0
+  },
+  "webhook": {
+    "forward": {
+      "enabled": false,
+      "target_url": "",
+      "timeout_seconds": 30,
+      "retry_count": 0,
+      "retry_delay_ms": 1000
+    },
+    "response": {
+      "status_code": 200,
+      "body": ""
+    },
+    "verification_secret": "MTIzMTIzMTIz"
   }
 }

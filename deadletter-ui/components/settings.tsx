@@ -40,6 +40,10 @@ import {
   Shield,
   Key,
   Link,
+  Webhook,
+  Eye,
+  EyeOff,
+  Send,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -53,6 +57,8 @@ import { fetchKafkaConfig, updateKafkaConfig } from "@/lib/api/kafka-client";
 import type { KafkaConfig } from "@/lib/api/kafka-types";
 import { fetchRedisConfig, updateRedisConfig } from "@/lib/api/redis-client";
 import type { RedisConfig } from "@/lib/api/redis-types";
+import { fetchWebhookConfig, updateWebhookConfig } from "@/lib/api/webhook-client";
+import type { WebhookConfig } from "@/lib/api/webhook-types";
 
 const emptyReplay: ReplayConfig = {
   enabled: false,
@@ -73,6 +79,21 @@ const emptyRedisConfig: RedisConfig = {
   addr: "localhost:6379",
   password: "",
   db: 0,
+};
+
+const emptyWebhookConfig: WebhookConfig = {
+  forward: {
+    enabled: false,
+    target_url: "",
+    timeout_seconds: 30,
+    retry_count: 0,
+    retry_delay_ms: 1000,
+  },
+  response: {
+    status_code: 200,
+    body: '{"status":"ok"}',
+  },
+  verification_secret: "",
 };
 
 type RetentionUnit = "minutes" | "hours" | "days";
@@ -99,6 +120,7 @@ const tabs = [
   { id: "email", label: "Email", icon: Mail },
   { id: "kafka", label: "Kafka", icon: Box },
   { id: "redis", label: "Redis", icon: Database },
+  { id: "webhooks", label: "Webhooks", icon: Webhook },
 ] as const;
 
 export function SettingsDialog({
@@ -138,6 +160,11 @@ export function SettingsDialog({
     "idle" | "connected" | "disconnected"
   >("idle");
 
+  // Webhook state
+  const [draftWebhook, setDraftWebhook] = useState<WebhookConfig>(emptyWebhookConfig);
+  const [savingWebhook, setSavingWebhook] = useState(false);
+  const [showWebhookSecret, setShowWebhookSecret] = useState(false);
+
   const replayConfig = health?.replay?.config ?? emptyReplay;
   const retentionConfig = health?.retention?.config ?? { minutes: 3 * 24 * 60 };
   const effectiveRetentionMinutes =
@@ -153,6 +180,11 @@ export function SettingsDialog({
       setRetentionUnit(pickRetentionUnit(effectiveRetentionMinutes));
       setKafkaConnectionStatus("idle");
       setRedisConnectionStatus("idle");
+      setShowWebhookSecret(false);
+      // Load webhook config
+      fetchWebhookConfig()
+        .then((data) => setDraftWebhook(data.config))
+        .catch(() => setDraftWebhook(emptyWebhookConfig));
     }
   }, [effectiveRetentionMinutes, open, replayConfig]);
 
@@ -317,6 +349,23 @@ export function SettingsDialog({
       );
     } finally {
       setSavingRedis(false);
+    }
+  };
+
+  const handleWebhookSave = async () => {
+    setSavingWebhook(true);
+    try {
+      const result = await updateWebhookConfig(draftWebhook);
+      setDraftWebhook(result);
+      toast.success("Webhook configuration saved");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to save webhook configuration"
+      );
+    } finally {
+      setSavingWebhook(false);
     }
   };
 
@@ -998,6 +1047,224 @@ export function SettingsDialog({
                     {savingRedis ? "Saving..." : "Save configuration"}
                   </Button>
                 </div>
+              </div>
+            )}
+
+            {/* Webhooks Tab */}
+            {activeTab === "webhooks" && (
+              <div className="space-y-4">
+                {/* Auto-forward */}
+                <div className="space-y-3">
+                  <SectionHeader icon={<Send className="h-3.5 w-3.5" />} title="Auto-forward" />
+
+                  <div className="rounded-xl border border-border/40 bg-muted/20 p-3 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <Send className="h-4 w-4 text-muted-foreground" />
+                        <div>
+                          <p className="text-xs font-medium text-foreground">
+                            Forward requests
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            Forward each captured webhook to your service
+                          </p>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={draftWebhook.forward.enabled}
+                        onCheckedChange={(checked) =>
+                          setDraftWebhook({
+                            ...draftWebhook,
+                            forward: { ...draftWebhook.forward, enabled: checked },
+                          })
+                        }
+                      />
+                    </div>
+
+                    <div
+                      className={cn(
+                        "space-y-3",
+                        !draftWebhook.forward.enabled && "pointer-events-none opacity-50"
+                      )}
+                    >
+                      <div>
+                        <Label className="mb-1.5 block text-[10px] text-muted-foreground">
+                          Target URL (path will be appended)
+                        </Label>
+                        <Input
+                          type="text"
+                          placeholder="http://localhost:3000"
+                          value={draftWebhook.forward.target_url}
+                          onChange={(e) =>
+                            setDraftWebhook({
+                              ...draftWebhook,
+                              forward: { ...draftWebhook.forward, target_url: e.target.value },
+                            })
+                          }
+                          className="h-9 text-xs font-mono"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-3">
+                        <FieldInput
+                          label="Timeout (s)"
+                          type="number"
+                          value={draftWebhook.forward.timeout_seconds}
+                          onChange={(e) =>
+                            setDraftWebhook({
+                              ...draftWebhook,
+                              forward: { ...draftWebhook.forward, timeout_seconds: Number(e.target.value) || 30 },
+                            })
+                          }
+                        />
+                        <FieldInput
+                          label="Retries"
+                          type="number"
+                          value={draftWebhook.forward.retry_count}
+                          onChange={(e) =>
+                            setDraftWebhook({
+                              ...draftWebhook,
+                              forward: { ...draftWebhook.forward, retry_count: Number(e.target.value) || 0 },
+                            })
+                          }
+                        />
+                        <FieldInput
+                          label="Retry delay (ms)"
+                          type="number"
+                          value={draftWebhook.forward.retry_delay_ms}
+                          onChange={(e) =>
+                            setDraftWebhook({
+                              ...draftWebhook,
+                              forward: { ...draftWebhook.forward, retry_delay_ms: Number(e.target.value) || 1000 },
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Signature Verification */}
+                <div className="space-y-3">
+                  <SectionHeader icon={<Shield className="h-3.5 w-3.5" />} title="Signature Verification" />
+
+                  <div className="rounded-xl border border-border/40 bg-muted/20 p-3 space-y-3">
+                    <div className="flex items-center gap-2.5">
+                      <Key className="h-4 w-4 text-muted-foreground" />
+                      <div>
+                        <p className="text-xs font-medium text-foreground">
+                          Standard Webhooks secret
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          Verify incoming signatures (Base64 or plain text)
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="relative">
+                      <Input
+                        type={showWebhookSecret ? "text" : "password"}
+                        placeholder="WYjlfOHVloHuNSJymgft3hIRmAx4UAKC"
+                        value={draftWebhook.verification_secret}
+                        onChange={(e) =>
+                          setDraftWebhook({
+                            ...draftWebhook,
+                            verification_secret: e.target.value,
+                          })
+                        }
+                        className="h-9 text-xs font-mono pr-9"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowWebhookSecret(!showWebhookSecret)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      >
+                        {showWebhookSecret ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+
+                    <Button
+                      variant="outline"
+                      className="w-full h-8 text-[11px]"
+                      disabled={!draftWebhook.verification_secret}
+                      onClick={() => {
+                        const current = draftWebhook.verification_secret;
+                        // Check if already valid Base64 by trying to decode
+                        try {
+                          const decoded = atob(current);
+                          // If decode succeeds and re-encoding gives the same string, it's already Base64
+                          if (btoa(decoded) === current) {
+                            toast.info("Secret is already Base64 encoded");
+                            return;
+                          }
+                        } catch {
+                          // Not Base64, proceed to encode
+                        }
+                        const encoded = btoa(current);
+                        setDraftWebhook({
+                          ...draftWebhook,
+                          verification_secret: encoded,
+                        });
+                        toast.success("Secret encoded to Base64");
+                      }}
+                    >
+                      Encode to Base64
+                    </Button>
+
+                    <p className="text-[10px] text-muted-foreground">
+                      Leave empty to disable. Enter in plain text or Base64. Verifies{" "}
+                      <code className="text-[9px]">Webhook-Id</code>,{" "}
+                      <code className="text-[9px]">Webhook-Timestamp</code>,{" "}
+                      <code className="text-[9px]">Webhook-Signature</code> headers.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Response */}
+                <div className="space-y-3">
+                  <SectionHeader icon={<Globe className="h-3.5 w-3.5" />} title="Response to sender" />
+
+                  <div className="rounded-xl border border-border/40 bg-muted/20 p-3">
+                    <div className="grid grid-cols-3 gap-3">
+                      <FieldInput
+                        label="Status code"
+                        type="number"
+                        value={draftWebhook.response.status_code}
+                        onChange={(e) =>
+                          setDraftWebhook({
+                            ...draftWebhook,
+                            response: { ...draftWebhook.response, status_code: Number(e.target.value) || 200 },
+                          })
+                        }
+                      />
+                      <div className="col-span-2">
+                        <FieldInput
+                          label="Body"
+                          value={draftWebhook.response.body}
+                          onChange={(e) =>
+                            setDraftWebhook({
+                              ...draftWebhook,
+                              response: { ...draftWebhook.response, body: e.target.value },
+                            })
+                          }
+                          mono
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <Button
+                  className="w-full h-9 text-xs"
+                  disabled={savingWebhook}
+                  onClick={handleWebhookSave}
+                >
+                  {savingWebhook ? "Saving..." : "Save configuration"}
+                </Button>
               </div>
             )}
           </div>
