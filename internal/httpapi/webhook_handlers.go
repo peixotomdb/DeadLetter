@@ -25,7 +25,10 @@ func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 		return
 	}
 
-	// If this is a browser navigating to the webhooks UI page, serve the UI instead of capturing
+	// Serve UI assets instead of capturing them as webhooks.
+	// This handles two cases:
+	//   1. Browser navigating to /webhooks (Accept: text/html) → serve webhooks.html
+	//   2. Next.js RSC/static requests under /webhooks/ (e.g. __next._tree.txt) → serve from disk
 	if c.Request.Method == http.MethodGet && s.UIRoot != "" {
 		rawPath := strings.TrimPrefix(c.Request.URL.Path, "/webhooks")
 		if rawPath == "" || rawPath == "/" {
@@ -37,6 +40,20 @@ func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 						c.File(fp)
 						return
 					}
+				}
+			}
+		}
+		// Next.js RSC requests: _rsc query param, or __next.* files, or RSC header
+		if rawPath != "" && rawPath != "/" {
+			isRSC := c.Query("_rsc") != "" || c.GetHeader("Rsc") != ""
+			isNextAsset := strings.Contains(rawPath, "/__next.")
+			if isRSC || isNextAsset {
+				// Try to serve from the webhooks subdirectory on disk
+				subPath := strings.TrimPrefix(rawPath, "/")
+				fp := filepath.Join(s.UIRoot, "webhooks", subPath)
+				if _, err := os.Stat(fp); err == nil {
+					c.File(fp)
+					return
 				}
 			}
 		}
