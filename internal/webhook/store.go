@@ -27,6 +27,15 @@ type Request struct {
 	UserAgent     string            `json:"user_agent"`
 	State         RequestState      `json:"state"`
 	ForwardResult *ForwardResult    `json:"forward_result,omitempty"`
+	Verification  *VerificationResult `json:"verification,omitempty"`
+}
+
+// VerificationResult holds the outcome of Standard Webhooks signature verification.
+type VerificationResult struct {
+	Valid     bool   `json:"valid"`
+	Error     string `json:"error,omitempty"`
+	WebhookID string `json:"webhook_id,omitempty"`
+	Timestamp int64  `json:"timestamp,omitempty"`
 }
 
 // RequestState holds mutable state for a webhook request.

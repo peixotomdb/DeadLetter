@@ -40,8 +40,9 @@ type RedisConfig struct {
 
 // WebhookConfig holds webhook capture settings.
 type WebhookConfig struct {
-	Forward WebhookForwardConfig `json:"forward"`
-	Response WebhookResponseConfig `json:"response"`
+	Forward            WebhookForwardConfig  `json:"forward"`
+	Response           WebhookResponseConfig `json:"response"`
+	VerificationSecret string                `json:"verification_secret,omitempty"`
 }
 
 // WebhookForwardConfig holds forwarding settings.

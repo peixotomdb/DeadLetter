@@ -21,6 +21,12 @@ export interface WebhookRequest {
     duration_ms: number
     error?: string
   }
+  verification?: {
+    valid: boolean
+    error?: string
+    webhook_id?: string
+    timestamp?: number
+  }
 }
 
 export interface WebhookListResponse {
@@ -53,6 +59,7 @@ export interface WebhookConfig {
     status_code: number
     body: string
   }
+  verification_secret: string
 }
 
 export interface WebhookConfigResponse {
