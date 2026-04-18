@@ -63,6 +63,7 @@ brews:
     repository:
       owner: deadletter-engine
       name: homebrew-deadletter
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
     homepage: https://github.com/peixotomdb/deadletter
     description: Local-first message observability — SMTP, Kafka, Redis, webhooks in one binary
     license: MIT
