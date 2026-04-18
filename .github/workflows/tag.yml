@@ -11,8 +11,6 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    # skip the tagger's own push (it uses GITHUB_TOKEN so usually won't re-trigger,
-    # but belt + suspenders)
     if: "!contains(github.event.head_commit.message, 'chore(release):')"
     steps:
       - uses: actions/checkout@v4
@@ -20,31 +18,80 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Compute next tag
-        id: bump
-        uses: mathieudutour/github-tag-action@v6.2
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          default_bump: false          # no conventional prefix = no release
-          tag_prefix: v
-          release_branches: main
-          # conventional-commits:
-          #   fix:           → patch
-          #   feat:          → minor
-          #   BREAKING / !:  → major
-          #   chore/docs/…   → no bump (skips release)
+      - name: Resolve last semver tag
+        id: last
+        run: |
+          git fetch --tags --force --prune
+          LAST=$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)
+          LAST="${LAST:-v0.0.0}"
+          echo "tag=$LAST" >> "$GITHUB_OUTPUT"
+          echo "last tag: $LAST"
 
-      - name: Stop if no new tag
-        if: steps.bump.outputs.new_tag == ''
-        run: echo "No release-worthy changes; skipping." && exit 0
+      - name: Compute next version
+        id: next
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          LAST_TAG: ${{ steps.last.outputs.tag }}
+        run: |
+          set -eu
+          VERSION="${LAST_TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+          MAJOR=${MAJOR:-0}
+          MINOR=${MINOR:-0}
+          PATCH=${PATCH:-0}
+
+          # First line only — subsequent lines may hold BREAKING CHANGE footer.
+          FIRST_LINE=$(printf '%s' "$COMMIT_MSG" | head -n 1)
+          echo "analyzing: $FIRST_LINE"
+
+          SKIP=true
+          BUMP=""
+
+          if printf '%s' "$COMMIT_MSG" | grep -qE '(^|[[:space:]])BREAKING CHANGE:' \
+             || printf '%s' "$FIRST_LINE" | grep -qE '^[a-zA-Z]+(\([^)]+\))?!:'; then
+            BUMP=major
+            MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0
+            SKIP=false
+          elif printf '%s' "$FIRST_LINE" | grep -qE '^feat(\([^)]+\))?:'; then
+            BUMP=minor
+            MINOR=$((MINOR + 1)); PATCH=0
+            SKIP=false
+          elif printf '%s' "$FIRST_LINE" | grep -qE '^fix(\([^)]+\))?:'; then
+            BUMP=patch
+            PATCH=$((PATCH + 1))
+            SKIP=false
+          fi
+
+          NEXT="v${MAJOR}.${MINOR}.${PATCH}"
+          {
+            echo "skip=$SKIP"
+            echo "bump=$BUMP"
+            echo "tag=$NEXT"
+          } >> "$GITHUB_OUTPUT"
+
+          if [ "$SKIP" = "true" ]; then
+            echo "::notice::no release-worthy prefix (feat/fix/BREAKING) — skipping"
+          else
+            echo "::notice::bump=$BUMP  $LAST_TAG -> $NEXT"
+          fi
+
+      - name: Create + push tag
+        if: steps.next.outputs.skip == 'false'
+        env:
+          NEW_TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git tag -a "$NEW_TAG" -m "$NEW_TAG"
+          git push origin "$NEW_TAG"
 
       - uses: actions/setup-go@v5
-        if: steps.bump.outputs.new_tag != ''
+        if: steps.next.outputs.skip == 'false'
         with:
           go-version: "1.23"
 
       - name: GoReleaser
-        if: steps.bump.outputs.new_tag != ''
+        if: steps.next.outputs.skip == 'false'
         uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
@@ -52,4 +99,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
-          GORELEASER_CURRENT_TAG: ${{ steps.bump.outputs.new_tag }}
+          GORELEASER_CURRENT_TAG: ${{ steps.next.outputs.tag }}
