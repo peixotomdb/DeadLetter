@@ -39,11 +39,28 @@ builds:
     ldflags:
       - -s -w
 
+  # Menu-bar companion (macOS only). fyne.io/systray needs Cocoa bindings,
+  # so this build requires CGO and a macOS host — the release workflow runs
+  # on macos-latest specifically for this binary.
+  - id: deadletter-menu
+    main: ./cmd/deadletter-menu
+    binary: deadletter-menu
+    env:
+      - CGO_ENABLED=1
+    goos:
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+
 archives:
   - id: default
     ids:
       - deadletter
       - deadletterctl
+      - deadletter-menu
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats:
       - tar.gz
@@ -80,6 +97,7 @@ brews:
     install: |
       bin.install "deadletter"
       bin.install "deadletterctl" if File.exist?("deadletterctl")
+      bin.install "deadletter-menu" if File.exist?("deadletter-menu")
       (var/"deadletter").mkpath
       (var/"log").mkpath
     test: |
