@@ -1,9 +1,8 @@
 "use client"
 
-import type React from "react"
-
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Inbox, Search, RefreshCcw, TriangleAlert, Clock, ChevronDown, Check, Trash2 } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Inbox, Search, RefreshCcw, TriangleAlert, Clock, ChevronDown, Check, Trash2, Sparkles } from "lucide-react"
+import { TemplateGallery } from "@/components/email/template-gallery"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -13,27 +12,28 @@ import type { EmailRecord, HealthResponse } from "@/lib/api/types"
 import { formatTimestamp, getSenderInitials } from "@/lib/format"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Skeleton } from "@/components/ui/skeleton"
 
-const VIRTUAL_ROW_HEIGHT = 80
-const VIRTUAL_OVERSCAN = 6
+const ROW_HEIGHT = 60
+const OVERSCAN = 8
 
 type FilterOption = "all" | "read" | "unread"
 type SortOption = "time" | "sender"
 
 const AVATAR_COLORS = [
-  { bg: "bg-gradient-to-br from-rose-500 via-rose-400 to-rose-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-orange-500 via-amber-400 to-orange-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-amber-500 via-yellow-400 to-amber-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-emerald-500 via-emerald-400 to-emerald-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-teal-500 via-teal-400 to-teal-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-cyan-500 via-cyan-400 to-cyan-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-sky-500 via-sky-400 to-sky-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-blue-500 via-blue-400 to-blue-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-indigo-500 via-indigo-400 to-indigo-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-violet-500 via-violet-400 to-violet-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-purple-500 via-purple-400 to-purple-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-fuchsia-500 via-fuchsia-400 to-fuchsia-600 shadow-sm", text: "text-white font-black tracking-tight" },
-  { bg: "bg-gradient-to-br from-pink-500 via-pink-400 to-pink-600 shadow-sm", text: "text-white font-black tracking-tight" },
+  { bg: "bg-rose-500/90", text: "text-white" },
+  { bg: "bg-orange-500/90", text: "text-white" },
+  { bg: "bg-amber-500/90", text: "text-white" },
+  { bg: "bg-emerald-500/90", text: "text-white" },
+  { bg: "bg-teal-500/90", text: "text-white" },
+  { bg: "bg-cyan-500/90", text: "text-white" },
+  { bg: "bg-sky-500/90", text: "text-white" },
+  { bg: "bg-blue-500/90", text: "text-white" },
+  { bg: "bg-indigo-500/90", text: "text-white" },
+  { bg: "bg-violet-500/90", text: "text-white" },
+  { bg: "bg-purple-500/90", text: "text-white" },
+  { bg: "bg-fuchsia-500/90", text: "text-white" },
+  { bg: "bg-pink-500/90", text: "text-white" },
 ]
 
 function getSenderColor(sender: string) {
@@ -95,61 +95,49 @@ export function InboxPanel({
   onRunCleanup,
   cleanupLoading,
 }: InboxPanelProps) {
-  const listViewportRef = useRef<HTMLDivElement>(null)
-  const [listViewportHeight, setListViewportHeight] = useState(0)
-  const [listScrollOffset, setListScrollOffset] = useState(0)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [viewportH, setViewportH] = useState(0)
+  const [scrollTop, setScrollTop] = useState(0)
+  const rafRef = useRef<number | null>(null)
 
   useEffect(() => {
-    const viewport = listViewportRef.current
-    if (!viewport || typeof ResizeObserver === "undefined") {
-      return
-    }
-    const observer = new ResizeObserver(() => {
-      setListViewportHeight(viewport.clientHeight)
-    })
-    setListViewportHeight(viewport.clientHeight)
-    observer.observe(viewport)
-    return () => observer.disconnect()
+    const el = scrollRef.current
+    if (!el) return
+    setViewportH(el.clientHeight)
+    if (typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver(() => setViewportH(el.clientHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
   }, [])
 
   useEffect(() => {
-    const totalHeight = filteredEmails.length * VIRTUAL_ROW_HEIGHT
-    const maxScroll = Math.max(0, totalHeight - listViewportHeight)
-    if (listScrollOffset > maxScroll) {
-      const nextOffset = Math.max(0, maxScroll)
-      setListScrollOffset(nextOffset)
-      if (listViewportRef.current) {
-        listViewportRef.current.scrollTop = nextOffset
-      }
+    const el = scrollRef.current
+    if (!el) return
+    const onScroll = () => {
+      if (rafRef.current != null) return
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null
+        setScrollTop(el.scrollTop)
+      })
     }
-  }, [filteredEmails.length, listViewportHeight, listScrollOffset])
-
-  const virtualizedList = useMemo(() => {
-    const total = filteredEmails.length
-    if (total === 0) {
-      return { items: [] as EmailRecord[], paddingTop: 0, paddingBottom: 0 }
+    el.addEventListener("scroll", onScroll, { passive: true })
+    return () => {
+      el.removeEventListener("scroll", onScroll)
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current)
     }
-    const viewportHeight = listViewportHeight || VIRTUAL_ROW_HEIGHT * 6
-    const startIndex = Math.max(0, Math.floor(listScrollOffset / VIRTUAL_ROW_HEIGHT) - VIRTUAL_OVERSCAN)
-    const visibleCount = Math.ceil(viewportHeight / VIRTUAL_ROW_HEIGHT) + VIRTUAL_OVERSCAN * 2
-    const endIndex = Math.min(total, startIndex + visibleCount)
-    return {
-      items: filteredEmails.slice(startIndex, endIndex),
-      paddingTop: startIndex * VIRTUAL_ROW_HEIGHT,
-      paddingBottom: Math.max(0, (total - endIndex) * VIRTUAL_ROW_HEIGHT),
-    }
-  }, [filteredEmails, listScrollOffset, listViewportHeight])
-
-  const handleListScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
-    setListScrollOffset(event.currentTarget.scrollTop)
   }, [])
+
+  const total = filteredEmails.length
+  const startIndex = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN)
+  const visibleCount = Math.ceil((viewportH || 600) / ROW_HEIGHT) + OVERSCAN * 2
+  const endIndex = Math.min(total, startIndex + visibleCount)
+  const visibleEmails = filteredEmails.slice(startIndex, endIndex)
+
+  const showSkeletons = listLoading && !emails.length
 
   const inboxEmptyState = useMemo(() => {
-    if (listLoading && !emails.length) {
-      return {
-        title: `Listening on ${health?.smtp.addr ?? ":1025"}…`,
-        subtitle: "Waiting for the first message to drop.",
-      }
+    if (showSkeletons) {
+      return null
     }
     if (listError) {
       return {
@@ -173,7 +161,7 @@ export function InboxPanel({
       }
     }
     return null
-  }, [emails.length, filteredEmails.length, health?.smtp.addr, listError, listLoading, sseStatus])
+  }, [emails.length, filteredEmails.length, listError, showSkeletons, sseStatus])
 
   const filterSortLabel = useMemo(() => {
     const filterLabel = filterStatus === "all" ? "All" : filterStatus === "read" ? "Read" : "Unread"
@@ -194,22 +182,35 @@ export function InboxPanel({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7"
+              className="group h-7 w-7 press"
               onClick={onRefresh}
               aria-label="Refresh inbox"
             >
-              <RefreshCcw className={cn("h-3.5 w-3.5", listLoading && "animate-spin")} />
+              <RefreshCcw className={cn("h-3.5 w-3.5 transition-transform duration-300 group-hover:-rotate-180", listLoading && "animate-spin group-hover:rotate-0")} />
             </Button>
+            <TemplateGallery
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="group h-7 w-7 press hover:!text-[var(--accent-red)]"
+                  aria-label="Send test email"
+                  title="Send test email"
+                >
+                  <Sparkles className="h-3.5 w-3.5 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-12" />
+                </Button>
+              }
+            />
             <Popover>
               <PopoverTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7 hover:text-destructive"
+                  className="group h-7 w-7 hover:text-destructive press"
                   disabled={cleanupLoading}
                   aria-label="Delete emails"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-110 group-hover:-translate-y-[1px]" />
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-40 p-1">
@@ -289,7 +290,19 @@ export function InboxPanel({
             Failed to load emails.
           </div>
         )}
-        {inboxEmptyState ? (
+        {showSkeletons ? (
+          <div className="flex-1 overflow-hidden px-3 py-2 space-y-2">
+            {Array.from({ length: 10 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3 py-1.5" style={{ opacity: 1 - i * 0.08 }}>
+                <Skeleton className="h-7 w-7 rounded-full shrink-0" />
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3 w-[75%]" />
+                  <Skeleton className="h-2.5 w-[45%]" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : inboxEmptyState ? (
           <div className="p-2">
             <EmptyState
               compact
@@ -299,15 +312,10 @@ export function InboxPanel({
             />
           </div>
         ) : (
-          <div ref={listViewportRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto">
-            <div
-              className="py-1"
-              style={{
-                paddingTop: virtualizedList.paddingTop,
-                paddingBottom: virtualizedList.paddingBottom,
-              }}
-            >
-              {virtualizedList.items.map((email) => {
+          <div ref={scrollRef} className="flex-1 overflow-y-auto">
+            <div style={{ height: total * ROW_HEIGHT, position: "relative" }}>
+              {visibleEmails.map((email, i) => {
+                const rowIndex = startIndex + i
                 const emailId = email.immutable.id
                 const from = email.immutable.envelope.from || "unknown"
                 const subject = email.immutable.headers?.subject || "(no subject)"
@@ -325,17 +333,24 @@ export function InboxPanel({
                     key={emailId}
                     onClick={() => onSelectEmail(email)}
                     aria-current={isSelected ? "true" : undefined}
+                    style={{
+                      position: "absolute",
+                      top: rowIndex * ROW_HEIGHT,
+                      left: 0,
+                      right: 0,
+                      height: ROW_HEIGHT,
+                    }}
                     className={cn(
-                      "relative w-full px-3 py-2.5 text-left select-none transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                      "w-full px-3 text-left select-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
                       "border-l-2 border-transparent",
                       isSelected ? "bg-background border-l-primary" : "hover:bg-background/60",
                       isFresh && "animate-in fade-in slide-in-from-left-2 duration-200",
                     )}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex h-full items-center gap-3">
                       <div
                         className={cn(
-                          "flex h-8 w-8 items-center justify-center rounded-full text-[11px] uppercase tracking-tight shrink-0 text-base",
+                          "flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-medium uppercase shrink-0",
                           avatarColor.bg,
                           avatarColor.text,
                         )}

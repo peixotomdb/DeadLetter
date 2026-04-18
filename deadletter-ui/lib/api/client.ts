@@ -90,6 +90,29 @@ export async function fetchEmails(): Promise<EmailRecord[]> {
 	return data.items
 }
 
+export type SendTestBody = {
+	template?: string
+	from?: string
+	to?: string[]
+	subject?: string
+	html?: string
+	text?: string
+}
+export type SendTestResult = { ok: boolean; duration_ms: number; target: string; error?: string }
+
+export async function sendTestEmail(body: SendTestBody): Promise<SendTestResult> {
+	const res = await fetch(buildApiUrl("/emails/send-test"), {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	})
+	const json = (await res.json().catch(() => null)) as SendTestResult | null
+	if (!res.ok || !json?.ok) {
+		throw new Error(json?.error || `send-test failed: ${res.status}`)
+	}
+	return json
+}
+
 export async function fetchEmailMetadata(id: string): Promise<EmailRecord> {
 	const data = await requestJSON<EmailResponse>(`/emails/${id}`)
 	return data.item

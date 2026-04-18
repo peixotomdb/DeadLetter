@@ -1,320 +1,343 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { memo, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import {
   Mail,
   Box,
-  ArrowRight,
-  Activity,
+  ArrowUpRight,
   Inbox,
-  Server,
-  Network,
-  BarChart3,
-  MessageSquare,
-  Layers,
   Webhook,
   Database,
-  Radio,
-  Key,
   Globe,
   Send,
+  Server,
+  Key,
+  BarChart3,
 } from "lucide-react"
-import { fetchHealth } from "@/lib/api/client"
+import { fetchHealth, getApiBaseUrl } from "@/lib/api/client"
 import type { HealthResponse } from "@/lib/api/types"
 import { getAppVersion } from "@/lib/app-version"
 import { cn } from "@/lib/utils"
+
+type ModuleStatus = "ok" | "warn" | "err" | "idle"
+
+type Stat = { label: string; value: string }
 
 type ModuleCardProps = {
   href: string
   icon: React.ReactNode
   title: string
   subtitle: string
-  stats?: { label: string; value: string; icon?: React.ReactNode }[]
-  accentColor: string
-  available: boolean
+  stats: Stat[]
+  status: ModuleStatus
+  statusLabel: string
   tag?: string
 }
 
-function ModuleCard({ href, icon, title, subtitle, stats, accentColor, available, tag }: ModuleCardProps) {
-  const content = (
-    <div
-      className={cn(
-        "group relative flex flex-col gap-3 rounded-xl border bg-card p-4 transition-all duration-200",
-        available
-          ? "hover:border-foreground/20 hover:shadow-md cursor-pointer"
-          : "opacity-60 cursor-default",
-      )}
-    >
-      {tag && (
-        <span className="absolute top-3 right-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full">
-          {tag}
-        </span>
-      )}
+const StatCellSkeleton = memo(function StatCellSkeleton() {
+  return (
+    <div className="min-w-0 space-y-1">
+      <div className="h-3 w-16 rounded-sm bg-muted animate-pulse" />
+      <div className="h-2.5 w-10 rounded-sm bg-muted/70 animate-pulse" />
+    </div>
+  )
+})
 
+const ModuleCard = memo(function ModuleCard({
+  href,
+  icon,
+  title,
+  subtitle,
+  stats,
+  status,
+  statusLabel,
+  tag,
+  loading,
+}: ModuleCardProps & { loading?: boolean }) {
+  const statusClass =
+    status === "ok" ? "pill-ok" : status === "warn" ? "pill-warn" : status === "err" ? "pill-err" : ""
+
+  return (
+    <Link
+      href={href}
+      draggable={false}
+      className="group hairline lift relative flex h-full flex-col gap-4 overflow-hidden rounded-[var(--radius)] bg-card/90 p-4 backdrop-blur-[2px] hover:!border-[var(--accent-red-border)] hover:shadow-[0_12px_40px_-18px_rgba(239,68,68,0.45)]"
+    >
+      {/* corner red glow on hover */}
+      <div className="pointer-events-none absolute -right-14 -top-14 h-28 w-28 rounded-full bg-[var(--accent-red)] opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-20" />
       <div className="flex items-start gap-3">
-        <div
-          className={cn(
-            "flex items-center justify-center h-10 w-10 rounded-lg shrink-0 transition-colors",
-            accentColor,
-          )}
-        >
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--line)] bg-[var(--elev-2)] text-foreground/80 transition-all duration-300 group-hover:border-[var(--accent-red-border)] group-hover:bg-[var(--accent-red-bg)] group-hover:text-[var(--accent-red)] group-hover:scale-[1.05]">
           {icon}
         </div>
         <div className="flex-1 min-w-0">
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-          <p className="text-[11px] text-muted-foreground mt-0.5 leading-tight">{subtitle}</p>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-[13px] font-semibold tracking-tight">{title}</h2>
+            {tag && <span className="pill pill-new !text-[9px] !px-1.5">{tag}</span>}
+          </div>
+          <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{subtitle}</p>
         </div>
+        <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground transition-all duration-300 group-hover:-translate-y-[3px] group-hover:translate-x-[3px] group-hover:scale-110 group-hover:text-[var(--accent-red)]" />
       </div>
 
-      {stats && stats.length > 0 && (
-        <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-          {stats.map((stat) => (
-            <div key={stat.label} className="flex items-center gap-1.5 min-w-0">
-              {stat.icon && <span className="text-muted-foreground shrink-0">{stat.icon}</span>}
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-foreground leading-none truncate">{stat.value}</p>
-                <p className="text-[10px] text-muted-foreground mt-0.5">{stat.label}</p>
+      <div className="grid flex-1 grid-cols-2 content-start gap-x-3 gap-y-2.5">
+        {loading
+          ? Array.from({ length: 4 }).map((_, i) => <StatCellSkeleton key={i} />)
+          : stats.map((s) => (
+              <div key={s.label} className="min-w-0">
+                <p className="mono text-[11px] font-semibold truncate">{s.value}</p>
+                <p className="mt-0.5 text-[10px] uppercase tracking-wider text-muted-foreground">{s.label}</p>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+      </div>
 
-      {available && (
-        <div className="flex items-center gap-1 text-xs text-muted-foreground group-hover:text-foreground transition-colors mt-auto">
-          <span>Open</span>
-          <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-        </div>
-      )}
-    </div>
+      <div className="flex items-center justify-between border-t border-[var(--line)] pt-2.5">
+        <span className={cn("pill !text-[10px] transition-all duration-200", statusClass)}>
+          <span className="relative flex h-1.5 w-1.5 items-center justify-center">
+            <span
+              className={cn(
+                "absolute inset-0 rounded-full",
+                status === "ok" && "bg-[var(--status-ok)] animate-ping opacity-60",
+              )}
+            />
+            <span
+              className={cn(
+                "relative h-1.5 w-1.5 rounded-full",
+                status === "ok" && "bg-[var(--status-ok)]",
+                status === "warn" && "bg-[var(--status-warn)]",
+                status === "err" && "bg-[var(--status-err)]",
+                status === "idle" && "bg-muted-foreground/50",
+              )}
+            />
+          </span>
+          {statusLabel}
+        </span>
+        <span className="text-[10px] text-muted-foreground opacity-0 -translate-x-1 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0">
+          open →
+        </span>
+      </div>
+    </Link>
   )
+})
 
-  if (!available) return content
-  return <Link href={href} draggable={false}>{content}</Link>
+function formatBytes(n: number): string {
+  if (!n) return "0 B"
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`
+  if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`
+  return `${n} B`
 }
+
+type KafkaStatus = { connected: boolean; topics: number; consumers: number } | null
+type RedisStatus = { connected: boolean; keys: number; version: string } | null
+type WebhookStatus = { total: number; forwarding: boolean; listening: boolean } | null
 
 export default function HomePage() {
   const appVersion = getAppVersion()
   const [health, setHealth] = useState<HealthResponse | null>(null)
-  const [kafkaStatus, setKafkaStatus] = useState<{ connected: boolean; topics: number; consumers: number } | null>(null)
-  const [redisStatus, setRedisStatus] = useState<{ connected: boolean; keys: number; version: string } | null>(null)
-  const [webhookStatus, setWebhookStatus] = useState<{ total: number; forwarding: boolean } | null>(null)
+  const [kafkaStatus, setKafkaStatus] = useState<KafkaStatus>(null)
+  const [redisStatus, setRedisStatus] = useState<RedisStatus>(null)
+  const [webhookStatus, setWebhookStatus] = useState<WebhookStatus>(null)
+  const [loadErr, setLoadErr] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchHealth().then(setHealth).catch(() => {})
-    // Fetch kafka status
-    fetch(resolveApiBase() + "/kafka/config", { cache: "no-store" })
-      .then((r) => r.json())
-      .then(async (cfg: { connected: boolean }) => {
-        if (!cfg.connected) {
-          setKafkaStatus({ connected: false, topics: 0, consumers: 0 })
-          return
-        }
-        const [topicsRes, consumersRes] = await Promise.allSettled([
-          fetch(resolveApiBase() + "/kafka/topics", { cache: "no-store" }).then((r) => r.json()),
-          fetch(resolveApiBase() + "/kafka/consumers", { cache: "no-store" }).then((r) => r.json()),
-        ])
-        setKafkaStatus({
-          connected: true,
-          topics: topicsRes.status === "fulfilled" ? (topicsRes.value.topics?.length ?? 0) : 0,
-          consumers: consumersRes.status === "fulfilled" ? (consumersRes.value.groups?.length ?? 0) : 0,
-        })
-      })
-      .catch(() => setKafkaStatus({ connected: false, topics: 0, consumers: 0 }))
+    const ctrl = new AbortController()
+    const base = getApiBaseUrl()
+    const json = (path: string) =>
+      fetch(`${base}${path}`, { cache: "no-store", signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${path} ${r.status}`))))
 
-    // Fetch redis status
-    fetch(resolveApiBase() + "/redis/config", { cache: "no-store" })
-      .then((r) => r.json())
-      .then(async (cfg: { connected: boolean }) => {
-        if (!cfg.connected) {
-          setRedisStatus({ connected: false, keys: 0, version: "—" })
-          return
-        }
-        const infoRes = await fetch(resolveApiBase() + "/redis/info", { cache: "no-store" }).then((r) => r.json())
-        setRedisStatus({
-          connected: true,
-          keys: infoRes.keys ?? 0,
-          version: infoRes.info?.version ?? "—",
-        })
-      })
-      .catch(() => setRedisStatus({ connected: false, keys: 0, version: "—" }))
+    let errored = 0
+    const tag = () => (errored++, null)
 
-    // Fetch webhook status
-    fetch(resolveApiBase() + "/webhook/config", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((data: { config: { forward: { enabled: boolean } }; metrics: { total_requests: number } }) => {
-        setWebhookStatus({
-          total: data.metrics?.total_requests ?? 0,
-          forwarding: data.config?.forward?.enabled ?? false,
+    Promise.allSettled([
+      fetchHealth().then(setHealth).catch(() => tag()),
+      json("/kafka/config")
+        .then(async (cfg: { connected: boolean }) => {
+          if (!cfg.connected) return setKafkaStatus({ connected: false, topics: 0, consumers: 0 })
+          const [t, c] = await Promise.allSettled([json("/kafka/topics"), json("/kafka/consumers")])
+          setKafkaStatus({
+            connected: true,
+            topics: t.status === "fulfilled" ? t.value.topics?.length ?? 0 : 0,
+            consumers: c.status === "fulfilled" ? c.value.groups?.length ?? 0 : 0,
+          })
         })
-      })
-      .catch(() => setWebhookStatus({ total: 0, forwarding: false }))
+        .catch(() => setKafkaStatus({ connected: false, topics: 0, consumers: 0 })),
+      json("/redis/config")
+        .then(async (cfg: { connected: boolean }) => {
+          if (!cfg.connected) return setRedisStatus({ connected: false, keys: 0, version: "—" })
+          const info = await json("/redis/info").catch(() => ({} as any))
+          setRedisStatus({
+            connected: true,
+            keys: info.keys ?? 0,
+            version: info.info?.version ?? "—",
+          })
+        })
+        .catch(() => setRedisStatus({ connected: false, keys: 0, version: "—" })),
+      json("/webhook/config")
+        .then((d: { config?: { forward?: { enabled?: boolean } }; metrics?: { total_requests?: number } }) => {
+          setWebhookStatus({
+            total: d.metrics?.total_requests ?? 0,
+            forwarding: d.config?.forward?.enabled ?? false,
+            listening: true,
+          })
+        })
+        .catch(() => setWebhookStatus({ total: 0, forwarding: false, listening: false })),
+    ]).then(() => {
+      if (errored === 4) setLoadErr("Unable to reach the deadLetter API. Is the server running?")
+    })
+
+    return () => ctrl.abort()
   }, [])
 
-  function resolveApiBase() {
-    const env = process.env.NEXT_PUBLIC_API_BASE_URL
-    if (env && env.trim().length > 0) return env
-    if (typeof window !== "undefined" && window.location?.origin) return window.location.origin
-    return "http://localhost:8025"
-  }
+  const emailCard = useMemo<ModuleCardProps>(() => {
+    const smtpOk = health?.smtp?.status === "listening"
+    return {
+      href: "/emails",
+      icon: <Mail className="h-4 w-4" />,
+      title: "Email Inbox",
+      subtitle: "SMTP sink for local development",
+      status: smtpOk ? "ok" : "warn",
+      statusLabel: smtpOk ? "listening" : "offline",
+      stats: [
+        { label: "Captured", value: String(health?.metrics?.total_emails ?? 0) },
+        { label: "Storage", value: formatBytes(health?.metrics?.total_bytes ?? 0) },
+        { label: "SMTP", value: health?.smtp?.addr ?? ":1025" },
+        { label: "HTTP", value: health?.http?.addr ?? ":8025" },
+      ],
+    }
+  }, [health])
 
-  const smtpOnline = health?.smtp?.status === "listening"
-  const emailCount = health?.emails?.total ?? 0
-  const totalSize = health?.emails?.total_bytes ?? 0
-  const sizeLabel = totalSize > 1024 * 1024
-    ? `${(totalSize / (1024 * 1024)).toFixed(1)} MB`
-    : totalSize > 1024
-      ? `${(totalSize / 1024).toFixed(0)} KB`
-      : `${totalSize} B`
+  const kafkaCard = useMemo<ModuleCardProps>(() => ({
+    href: "/kafka",
+    icon: <Box className="h-4 w-4" />,
+    title: "Kafka",
+    subtitle: "Topics, consumers, messages",
+    status: kafkaStatus == null ? "idle" : kafkaStatus.connected ? "ok" : "warn",
+    statusLabel: kafkaStatus == null ? "loading" : kafkaStatus.connected ? "connected" : "offline",
+    stats: [
+      { label: "Topics", value: kafkaStatus ? String(kafkaStatus.topics) : "—" },
+      { label: "Consumers", value: kafkaStatus ? String(kafkaStatus.consumers) : "—" },
+      { label: "Broker", value: "localhost:9092" },
+      { label: "Registry", value: "—" },
+    ],
+  }), [kafkaStatus])
+
+  const redisCard = useMemo<ModuleCardProps>(() => ({
+    href: "/redis",
+    icon: <Database className="h-4 w-4" />,
+    title: "Redis",
+    subtitle: "Pub/Sub channels and keys",
+    status: redisStatus == null ? "idle" : redisStatus.connected ? "ok" : "warn",
+    statusLabel: redisStatus == null ? "loading" : redisStatus.connected ? "connected" : "offline",
+    stats: [
+      { label: "Version", value: redisStatus?.version ?? "—" },
+      { label: "Keys", value: redisStatus ? String(redisStatus.keys) : "—" },
+      { label: "Server", value: "localhost:6379" },
+      { label: "DB", value: "0" },
+    ],
+  }), [redisStatus])
+
+  const webhookCard = useMemo<ModuleCardProps>(() => ({
+    href: "/webhooks",
+    icon: <Globe className="h-4 w-4" />,
+    title: "Webhooks",
+    subtitle: "Capture, inspect, replay HTTP",
+    tag: "new",
+    status: webhookStatus == null ? "idle" : webhookStatus.listening ? "ok" : "warn",
+    statusLabel: webhookStatus == null ? "loading" : webhookStatus.listening ? "listening" : "offline",
+    stats: [
+      { label: "Captured", value: webhookStatus ? String(webhookStatus.total) : "—" },
+      { label: "Forward", value: webhookStatus?.forwarding ? "on" : "off" },
+      { label: "Endpoint", value: "/webhooks/*" },
+      { label: "Verify", value: "hmac" },
+    ],
+  }), [webhookStatus])
+
+  const totalCaptured =
+    (health?.metrics?.total_emails ?? 0) +
+    (webhookStatus?.total ?? 0)
+
+  const moduleCards = [
+    { key: "email", props: emailCard, loading: !health },
+    { key: "kafka", props: kafkaCard, loading: kafkaStatus == null },
+    { key: "redis", props: redisCard, loading: redisStatus == null },
+    { key: "webhooks", props: webhookCard, loading: webhookStatus == null },
+  ] as const
 
   return (
-    <div className="flex-1 flex flex-col">
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="w-full max-w-5xl space-y-8">
-          <div className="text-center space-y-2">
-            <h1 className="text-2xl font-bold text-foreground tracking-tight">
-              where messages go to rest
-            </h1>
-            <p className="text-sm text-muted-foreground max-w-md mx-auto">
-              Capture, inspect, and debug messages across protocols. Pick a module to get started.
-            </p>
+    <div className="relative flex-1 overflow-y-auto">
+      {/* Animated bg layer — blobs + grid mask, behind everything */}
+      <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+        <div className="blobs">
+          <span className="blob blob-c" />
+        </div>
+        <div className="grid-mask" />
+      </div>
+
+      <div className="relative z-10 mx-auto flex min-h-full w-full max-w-6xl flex-col items-center justify-center px-6 py-10">
+        {/* Hero */}
+        <div className="mb-10 text-center fade-up">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[var(--accent-red-border)] bg-[var(--accent-red-bg)] px-3 py-1">
+            <span className="live-dot" />
+            <span className="mono text-[10px] uppercase tracking-[0.14em] text-[var(--accent-red)]">
+              live · {totalCaptured} captured
+            </span>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <ModuleCard
-              href="/emails"
-              icon={<Mail className="h-5 w-5 text-blue-500" />}
-              title="Email Inbox"
-              subtitle="SMTP sink for local development"
-              accentColor="bg-blue-500/10"
-              available={true}
-              stats={[
-                {
-                  label: "Status",
-                  value: smtpOnline ? "Online" : "Offline",
-                  icon: <Activity className={cn("h-3.5 w-3.5", smtpOnline ? "text-emerald-500" : "text-amber-500")} />,
-                },
-                {
-                  label: "Captured",
-                  value: `${emailCount} emails`,
-                  icon: <Inbox className="h-3.5 w-3.5" />,
-                },
-                {
-                  label: "Storage",
-                  value: sizeLabel,
-                  icon: <Server className="h-3.5 w-3.5" />,
-                },
-                {
-                  label: "SMTP",
-                  value: health?.smtp?.addr ?? ":1025",
-                  icon: <Network className="h-3.5 w-3.5" />,
-                },
-              ]}
-            />
-
-            <ModuleCard
-              href="/kafka"
-              icon={<Box className="h-5 w-5 text-orange-500" />}
-              title="Kafka"
-              subtitle="Topics, consumers, and messages"
-              accentColor="bg-orange-500/10"
-              available={true}
-              tag="new"
-              stats={[
-                {
-                  label: "Status",
-                  value: kafkaStatus?.connected ? "Connected" : "Offline",
-                  icon: <Activity className={cn("h-3.5 w-3.5", kafkaStatus?.connected ? "text-emerald-500" : "text-amber-500")} />,
-                },
-                {
-                  label: "Topics",
-                  value: kafkaStatus ? String(kafkaStatus.topics) : "—",
-                  icon: <BarChart3 className="h-3.5 w-3.5" />,
-                },
-                {
-                  label: "Consumers",
-                  value: kafkaStatus ? String(kafkaStatus.consumers) : "—",
-                  icon: <Webhook className="h-3.5 w-3.5" />,
-                },
-                {
-                  label: "Broker",
-                  value: "localhost:9092",
-                  icon: <Server className="h-3.5 w-3.5" />,
-                },
-              ]}
-            />
-
-            <ModuleCard
-              href="/redis"
-              icon={<Database className="h-5 w-5 text-red-500" />}
-              title="Redis"
-              subtitle="Pub/Sub channels and keys"
-              accentColor="bg-red-500/10"
-              available={true}
-              tag="new"
-              stats={[
-                {
-                  label: "Status",
-                  value: redisStatus?.connected ? "Connected" : "Offline",
-                  icon: <Activity className={cn("h-3.5 w-3.5", redisStatus?.connected ? "text-emerald-500" : "text-amber-500")} />,
-                },
-                {
-                  label: "Version",
-                  value: redisStatus?.version ?? "—",
-                  icon: <Server className="h-3.5 w-3.5" />,
-                },
-                {
-                  label: "Keys",
-                  value: redisStatus ? String(redisStatus.keys) : "—",
-                  icon: <Key className="h-3.5 w-3.5" />,
-                },
-                {
-                  label: "Server",
-                  value: "localhost:6379",
-                  icon: <Network className="h-3.5 w-3.5" />,
-                },
-              ]}
-            />
-
-            <ModuleCard
-              href="/webhooks"
-              icon={<Globe className="h-5 w-5 text-violet-500" />}
-              title="Webhooks"
-              subtitle="Capture, inspect, and replay HTTP requests"
-              accentColor="bg-violet-500/10"
-              available={true}
-              tag="new"
-              stats={[
-                {
-                  label: "Status",
-                  value: "Listening",
-                  icon: <Activity className="h-3.5 w-3.5 text-emerald-500" />,
-                },
-                {
-                  label: "Captured",
-                  value: webhookStatus ? String(webhookStatus.total) : "0",
-                  icon: <Inbox className="h-3.5 w-3.5" />,
-                },
-                {
-                  label: "Forward",
-                  value: webhookStatus?.forwarding ? "On" : "Off",
-                  icon: <Send className="h-3.5 w-3.5" />,
-                },
-                {
-                  label: "Endpoint",
-                  value: "/webhooks/*",
-                  icon: <Globe className="h-3.5 w-3.5" />,
-                },
-              ]}
-            />
-          </div>
-
-          <p className="text-center text-[11px] text-muted-foreground/60">
-            deadLetter {health?.version ?? appVersion}
+          <h1 className="text-[clamp(2rem,4.2vw,3.25rem)] font-semibold tracking-tight leading-[1.02]">
+            where messages go to{" "}
+            <span className="strike text-red-gradient">rest</span>
+          </h1>
+          <p className="mx-auto mt-4 max-w-lg text-[13px] leading-relaxed text-muted-foreground">
+            Capture, inspect, and debug SMTP · Kafka · Redis · Webhooks — one place, one shell, zero noise.
           </p>
         </div>
+
+        {loadErr && (
+          <div className="mb-6 w-full max-w-xl rounded-[var(--radius-control)] border border-[var(--status-err)]/40 bg-[var(--status-err)]/10 px-3 py-2 text-center text-[12px] text-[var(--status-err)]">
+            {loadErr}
+          </div>
+        )}
+
+        {/* Module grid */}
+        <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          {moduleCards.map(({ key, props, loading }, index) => (
+            <div
+              key={key}
+              className="home-card-enter h-full"
+              style={{ animationDelay: `${20 + index * 50}ms` }}
+            >
+              <ModuleCard {...props} loading={loading} />
+            </div>
+          ))}
+        </div>
+
+        {/* Quicklinks ribbon */}
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-2 text-[11px]">
+          <QuickPill icon={<Inbox className="h-3 w-3" />} label="inbox" href="/emails" />
+          <QuickPill icon={<BarChart3 className="h-3 w-3" />} label="topics" href="/kafka" />
+          <QuickPill icon={<Send className="h-3 w-3" />} label="channels" href="/redis" />
+          <QuickPill icon={<Webhook className="h-3 w-3" />} label="hooks" href="/webhooks" />
+          <QuickPill icon={<Key className="h-3 w-3" />} label="keys" href="/redis" />
+          <QuickPill icon={<Server className="h-3 w-3" />} label="health" href="/" />
+        </div>
+
+        <p className="mt-10 text-center text-[10px] text-muted-foreground/60 mono">
+          deadLetter {health?.version ?? appVersion}
+        </p>
       </div>
     </div>
+  )
+}
+
+function QuickPill({ icon, label, href }: { icon: React.ReactNode; label: string; href: string }) {
+  return (
+    <Link
+      href={href}
+      draggable={false}
+      className="pill press transition-all duration-200 hover:!text-foreground hover:!border-[var(--line-strong)] hover:-translate-y-[1px]"
+    >
+      {icon}
+      {label}
+    </Link>
   )
 }

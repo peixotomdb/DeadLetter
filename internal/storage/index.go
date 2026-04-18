@@ -78,7 +78,7 @@ func (idx *Index) Get(id string) (*Email, bool) {
 
 // Add inserts a new email into the index and updates metrics.
 func (idx *Index) Add(email *Email) {
-	if email == nil {
+	if email == nil || isEmptyEmail(email) {
 		return
 	}
 	idx.mu.Lock()

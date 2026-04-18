@@ -145,6 +145,14 @@ func (s *Saver) List() ([]*Email, error) {
 		if loadErr != nil {
 			return loadErr
 		}
+		if isEmptyEmail(email) {
+			// Corrupt/empty state file — delete it so it never appears again.
+			_ = os.Remove(path)
+			if raw := email.Immutable.Paths.RawPath; raw != "" {
+				_ = os.Remove(raw)
+			}
+			return nil
+		}
 		emails = append(emails, email)
 		return nil
 	})
@@ -155,6 +163,16 @@ func (s *Saver) List() ([]*Email, error) {
 
 	sortEmails(emails)
 	return emails, nil
+}
+
+// isEmptyEmail reports whether a loaded record is missing the core envelope
+// fields — typically the result of a partial write or a crashed save.
+func isEmptyEmail(email *Email) bool {
+	if email == nil {
+		return true
+	}
+	im := email.Immutable
+	return im.ID == "" && im.ReceivedAt.IsZero() && im.Envelope.From == "" && len(im.Envelope.To) == 0
 }
 
 // Load returns a single email by ID.

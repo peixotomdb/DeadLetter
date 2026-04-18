@@ -3,9 +3,17 @@
 import { useState, useCallback, useEffect } from "react"
 import Link from "next/link"
 import { useSelectedLayoutSegment } from "next/navigation"
-import { Mail, Box, Home, Volume2, VolumeX, Settings, Database, Webhook } from "lucide-react"
+import {
+  Mail,
+  Box,
+  Home,
+  Volume2,
+  VolumeX,
+  Settings as SettingsIcon,
+  Database,
+  Webhook,
+} from "lucide-react"
 import { ThemeToggle } from "@/components/theme-toggle"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -16,11 +24,11 @@ import type { HealthResponse } from "@/lib/api/types"
 import { getAppVersion } from "@/lib/app-version"
 
 const NAV_ITEMS = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/emails", label: "Email", icon: Mail },
-  { href: "/kafka", label: "Kafka", icon: Box },
-  { href: "/redis", label: "Redis", icon: Database },
-  { href: "/webhooks", label: "Webhooks", icon: Webhook },
+  { href: "/", label: "Home", icon: Home, segment: null },
+  { href: "/emails", label: "Email", icon: Mail, segment: "emails" },
+  { href: "/kafka", label: "Kafka", icon: Box, segment: "kafka" },
+  { href: "/redis", label: "Redis", icon: Database, segment: "redis" },
+  { href: "/webhooks", label: "Webhooks", icon: Webhook, segment: "webhooks" },
 ] as const
 
 export function NavHeader() {
@@ -43,48 +51,55 @@ export function NavHeader() {
 
   useEffect(() => {
     void refreshHealth()
+    const t = setInterval(refreshHealth, 30_000)
+    return () => clearInterval(t)
   }, [refreshHealth])
 
-  // segment is null for "/", "emails" for "/emails", "kafka" for "/kafka", etc.
-  const activeHref = segment ? `/${segment}` : "/"
-
-  const isActive = (href: string) => activeHref === href
   const versionLabel = health?.version ?? appVersion
+  const activeSegment = segment ?? null
+  const emailsTotal = health?.metrics?.total_emails ?? 0
 
   return (
     <>
-      <header className="shrink-0 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 z-50 relative">
-        <div className="flex items-center justify-between h-12 px-4">
-          <div className="flex items-center gap-6">
-            <Link href="/" draggable={false} className="flex items-center gap-2 select-none hover:opacity-80 transition-opacity">
-              <span className="text-lg">📮</span>
-              <span className="text-sm font-semibold text-foreground">deadLetter</span>
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                {versionLabel}
-              </Badge>
+      <header className="relative z-40 shrink-0 border-b border-border bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+        <div className="flex h-12 items-center justify-between px-4">
+          {/* Brand + nav */}
+          <div className="flex items-center gap-5">
+            <Link
+              href="/"
+              draggable={false}
+              className="group flex items-center gap-2 select-none transition-opacity hover:opacity-85"
+            >
+              <span className="text-[16px] leading-none select-none transition-transform duration-300 group-hover:-rotate-12 group-hover:scale-110" aria-hidden>📮</span>
+              <span className="text-[13px] font-semibold tracking-tight">deadLetter</span>
+              <span className="pill !px-1.5 !py-[1px] !text-[9px]">{versionLabel}</span>
             </Link>
 
-            <nav className="flex items-center gap-1" aria-label="Main navigation">
-              {NAV_ITEMS.map(({ href, label, icon: Icon }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  aria-current={isActive(href) ? "page" : undefined}
-                  draggable={false}
-                  className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium select-none transition-colors",
-                    isActive(href)
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </Link>
-              ))}
+            <nav className="flex items-center gap-0.5" aria-label="Main">
+              {NAV_ITEMS.map(({ href, label, icon: Icon, segment: seg }) => {
+                const active = activeSegment === seg
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    draggable={false}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "group inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-[12px] font-medium transition-all duration-200 press",
+                      active
+                        ? "text-[var(--accent-red)] bg-[var(--sidebar-accent)] ring-1 ring-inset ring-[var(--accent-red-border)]"
+                        : "text-muted-foreground hover:text-foreground hover:bg-[var(--elev-2)]",
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5 transition-transform duration-200 group-hover:scale-110" />
+                    {label}
+                  </Link>
+                )
+              })}
             </nav>
           </div>
 
+          {/* Right controls */}
           <TooltipProvider delayDuration={200}>
             <div className="flex items-center gap-0.5">
               <Tooltip>
@@ -93,8 +108,8 @@ export function NavHeader() {
                     variant="ghost"
                     size="icon"
                     className={cn(
-                      "h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors",
-                      soundEnabled && "text-foreground bg-muted/50",
+                      "h-8 w-8 text-muted-foreground hover:text-foreground icon-btn",
+                      soundEnabled && "text-foreground bg-[var(--elev-2)]",
                     )}
                     onClick={() => setSoundEnabled((prev) => !prev)}
                     aria-label={soundEnabled ? "Mute sounds" : "Enable sounds"}
@@ -102,9 +117,7 @@ export function NavHeader() {
                     {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom" className="text-xs">
-                  {soundEnabled ? "Mute sounds" : "Enable sounds"}
-                </TooltipContent>
+                <TooltipContent side="bottom" className="text-xs">{soundEnabled ? "Mute" : "Unmute"}</TooltipContent>
               </Tooltip>
 
               <ThemeToggle />
@@ -114,15 +127,14 @@ export function NavHeader() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-                    onClick={() => { setSettingsOpen(true); refreshHealth() }}
+                    className="group h-8 w-8 text-muted-foreground hover:text-foreground press"
+                    onClick={() => { setSettingsOpen(true); void refreshHealth() }}
+                    aria-label="Settings"
                   >
-                    <Settings className="h-4 w-4" />
+                    <SettingsIcon className="h-4 w-4 icon-spin-hover" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom" className="text-xs">
-                  Settings
-                </TooltipContent>
+                <TooltipContent side="bottom" className="text-xs">Settings</TooltipContent>
               </Tooltip>
             </div>
           </TooltipProvider>
@@ -135,7 +147,7 @@ export function NavHeader() {
         health={health}
         healthError={healthError}
         onRefreshHealth={refreshHealth}
-        emailCount={health?.emails?.total ?? 0}
+        emailCount={emailsTotal}
         soundEnabled={soundEnabled}
         onToggleSound={setSoundEnabled}
       />

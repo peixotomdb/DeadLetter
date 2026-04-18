@@ -10,6 +10,10 @@ import (
 )
 
 func (s *Server) handleListEmails(c *gin.Context) {
+	if wantsHTML(c) {
+		s.serveUI(c)
+		return
+	}
 	items := s.Index.List()
 	records := make([]EmailRecord, len(items))
 	for i, email := range items {

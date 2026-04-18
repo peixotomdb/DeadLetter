@@ -75,11 +75,13 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <body className={`${fontSans.variable} ${fontMono.variable} font-sans antialiased`}>
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem>
           <SoundProvider>
-            <div className="flex flex-col h-screen">
+            <div className="flex h-screen w-screen flex-col overflow-hidden">
               <NavHeader />
-              {children}
+              <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+                {children}
+              </main>
             </div>
             <Toaster position="bottom-right" richColors closeButton />
           </SoundProvider>

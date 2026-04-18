@@ -363,6 +363,17 @@ export default function EmailClient() {
     const base = getApiBaseUrl()
     const eventsUrl = base ? `${base.replace(/\/$/, "")}/events` : "/events"
     const source = new EventSource(eventsUrl)
+
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null
+    const scheduleReload = () => {
+      if (reloadTimer) return
+      reloadTimer = setTimeout(() => {
+        reloadTimer = null
+        loadEmails()
+        refreshHealth()
+      }, 400)
+    }
+
     source.onopen = () => {
       setSseStatus("connected")
     }
@@ -371,17 +382,23 @@ export default function EmailClient() {
       try {
         const parsed = JSON.parse(event.data) as ServerEvent
         handleServerEvent(parsed)
+        if (
+          parsed.type === "email.received" ||
+          parsed.type === "replay.completed" ||
+          parsed.type === "retention.cleanup"
+        ) {
+          scheduleReload()
+        }
       } catch {
         // ignore malformed payloads
       }
-      loadEmails()
-      refreshHealth()
     }
     source.onerror = () => {
       setSseStatus("reconnecting")
       setLastEventDescription("Reconnecting to event stream…")
     }
     return () => {
+      if (reloadTimer) clearTimeout(reloadTimer)
       source.close()
       setSseStatus("offline")
       setLastEventDescription("Event stream closed")
