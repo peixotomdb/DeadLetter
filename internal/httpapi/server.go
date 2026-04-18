@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"io/fs"
 	"log"
 	"time"
 
@@ -30,6 +31,7 @@ type Server struct {
 	SMTPAddr      string
 	StartedAt     time.Time
 	UIRoot             string
+	UIFS               fs.FS
 	KafkaClient        *kafka.Client
 	SchemaRegistry     *kafka.SchemaRegistryClient
 	RedisClient        *redisclient.Client
@@ -54,6 +56,7 @@ type Options struct {
 	SMTPAddr           string
 	StartedAt          time.Time
 	UIRoot             string
+	UIFS               fs.FS
 	KafkaClient        *kafka.Client
 	SchemaRegistry     *kafka.SchemaRegistryClient
 	RedisClient        *redisclient.Client
@@ -88,6 +91,7 @@ func NewServer(opts Options) *Server {
 		SMTPAddr:      opts.SMTPAddr,
 		StartedAt:     opts.StartedAt,
 		UIRoot:           opts.UIRoot,
+		UIFS:             opts.UIFS,
 		KafkaClient:      opts.KafkaClient,
 		SchemaRegistry:   opts.SchemaRegistry,
 		RedisClient:      opts.RedisClient,

@@ -26,3 +26,8 @@ coverage.out
 
 # Data
 data/*
+
+# UI export — rebuilt by goreleaser pre-hook or `make ui-sync`.
+# Only .gitkeep is tracked so //go:embed always has a target.
+internal/ui/dist/*
+!internal/ui/dist/.gitkeep
