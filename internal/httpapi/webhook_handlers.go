@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -30,13 +29,9 @@ func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 	if c.Request.Method == http.MethodGet {
 		rawPath := strings.TrimPrefix(c.Request.URL.Path, "/webhooks")
 		if rawPath == "" || rawPath == "/" {
-			if s.UIRoot != "" {
-				for _, name := range []string{"webhooks.html", "webhook.html"} {
-					fp := filepath.Join(s.UIRoot, name)
-					if _, err := os.Stat(fp); err == nil {
-						c.File(fp)
-						return
-					}
+			for _, name := range []string{"webhooks.html", "webhook.html"} {
+				if s.serveUIFile(c, name) {
+					return
 				}
 			}
 			c.AbortWithStatus(http.StatusNotFound)
@@ -47,11 +42,8 @@ func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 			isRSC := c.Query("_rsc") != "" || c.GetHeader("Rsc") != ""
 			isNextAsset := strings.Contains(rawPath, "/__next.")
 			if isRSC || isNextAsset {
-				// Try to serve from the webhooks subdirectory on disk
 				subPath := strings.TrimPrefix(rawPath, "/")
-				fp := filepath.Join(s.UIRoot, "webhooks", subPath)
-				if _, err := os.Stat(fp); err == nil {
-					c.File(fp)
+				if s.serveUIFile(c, filepath.Join("webhooks", subPath)) {
 					return
 				}
 			}

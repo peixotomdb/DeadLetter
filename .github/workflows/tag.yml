@@ -97,6 +97,18 @@ jobs:
         with:
           go-version: "1.23"
 
+      - uses: pnpm/action-setup@v4
+        if: steps.next.outputs.skip == 'false'
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        if: steps.next.outputs.skip == 'false'
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: deadletter-ui/pnpm-lock.yaml
+
       - name: GoReleaser
         if: steps.next.outputs.skip == 'false'
         uses: goreleaser/goreleaser-action@v6
