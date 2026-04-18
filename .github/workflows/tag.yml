@@ -82,11 +82,15 @@ jobs:
         if: steps.next.outputs.skip == 'false'
         env:
           NEW_TAG: ${{ steps.next.outputs.tag }}
+          GH_PAT: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
           git tag -a "$NEW_TAG" -m "$NEW_TAG"
-          git push origin "$NEW_TAG"
+          # Push via PAT so downstream workflows (docker.yml) fire —
+          # default GITHUB_TOKEN suppresses that to prevent loops.
+          git -c http.extraheader="AUTHORIZATION: bearer $GH_PAT" \
+            push origin "$NEW_TAG"
 
       - uses: actions/setup-go@v5
         if: steps.next.outputs.skip == 'false'
