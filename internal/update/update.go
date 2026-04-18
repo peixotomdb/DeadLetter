@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	defaultRepo = "peixotomdb/deadletter"
+	defaultRepo = "deadletter-engine/homebrew-deadletter"
 	userAgent   = "deadletter-self-updater"
 	httpTimeout = 30 * time.Second
 )

@@ -50,6 +50,11 @@ checksum:
   name_template: checksums.txt
   algorithm: sha256
 
+release:
+  github:
+    owner: deadletter-engine
+    name: homebrew-deadletter
+
 changelog:
   sort: asc
   filters:
