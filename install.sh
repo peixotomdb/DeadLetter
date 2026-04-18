@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-REPO="${DEADLETTER_REPO:-peixotomdb/deadletter}"
+REPO="${DEADLETTER_REPO:-deadletter-engine/homebrew-deadletter}"
 PREFIX="${DEADLETTER_PREFIX:-/usr/local}"
 VERSION="${DEADLETTER_VERSION:-latest}"
 
