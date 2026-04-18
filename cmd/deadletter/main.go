@@ -22,6 +22,7 @@ import (
 	"github.com/peixotomdb/deadletter/internal/retention"
 	"github.com/peixotomdb/deadletter/internal/smtp"
 	"github.com/peixotomdb/deadletter/internal/storage"
+	"github.com/peixotomdb/deadletter/internal/ui"
 	"github.com/peixotomdb/deadletter/internal/update"
 	"github.com/peixotomdb/deadletter/internal/webhook"
 	"github.com/peixotomdb/deadletter/internal/wizard"
@@ -289,6 +290,7 @@ func runUp(args []string) {
 		SMTPAddr:         *addr,
 		StartedAt:        time.Now(),
 		UIRoot:           strings.TrimSpace(*uiDir),
+		UIFS:             ui.FS(),
 		KafkaClient:      kafkaClient,
 		SchemaRegistry:   schemaRegistry,
 		RedisClient:      redisClient,
@@ -352,7 +354,7 @@ func splitList(raw string) []string {
 }
 
 func uiURL(httpAddr, uiDir string) string {
-	if strings.TrimSpace(uiDir) == "" {
+	if strings.TrimSpace(uiDir) == "" && ui.FS() == nil {
 		return ""
 	}
 	host := httpAddr

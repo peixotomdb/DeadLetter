@@ -4,6 +4,11 @@ project_name: deadletter
 before:
   hooks:
     - go mod tidy
+    # Build the Next.js static export and stage it under internal/ui/dist so
+    # //go:embed picks it up at compile time.
+    - sh -c 'cd deadletter-ui && pnpm install --frozen-lockfile'
+    - sh -c 'cd deadletter-ui && pnpm build'
+    - sh -c 'rm -rf internal/ui/dist && mkdir -p internal/ui/dist && cp -R deadletter-ui/out/. internal/ui/dist/'
 
 builds:
   - id: deadletter
