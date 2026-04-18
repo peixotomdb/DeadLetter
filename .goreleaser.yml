@@ -75,6 +75,8 @@ brews:
     install: |
       bin.install "deadletter"
       bin.install "deadletterctl" if File.exist?("deadletterctl")
+      (var/"deadletter").mkpath
+      (var/"log").mkpath
     test: |
       assert_match(/deadletter v?\d+\.\d+\.\d+/, shell_output("#{bin}/deadletter version"))
     service: |
