@@ -61,6 +61,10 @@ archives:
       - deadletter
       - deadletterctl
       - deadletter-menu
+    # deadletter-menu only builds for darwin (needs CGO+Cocoa), so darwin
+    # archives carry 3 binaries and linux archives carry 2. Goreleaser wants
+    # matching counts by default.
+    allow_different_binary_count: true
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats:
       - tar.gz
