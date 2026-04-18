@@ -31,3 +31,4 @@ data/*
 # Only .gitkeep is tracked so //go:embed always has a target.
 internal/ui/dist/*
 !internal/ui/dist/.gitkeep
+/deadletter-menu
