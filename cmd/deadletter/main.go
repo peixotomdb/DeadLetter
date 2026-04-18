@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -26,10 +27,12 @@ import (
 	"github.com/peixotomdb/deadletter/internal/wizard"
 )
 
-const (
-	defaultVersion = "v1.2.0"
-	tagline        = "Where messages go to rest"
-)
+const tagline = "Where messages go to rest"
+
+// defaultVersion is overridden at release time via
+// `-X main.defaultVersion=<version>` (see .goreleaser.yml). Must be a var, not
+// a const, for the linker flag to take effect. Empty = fall back to VCS info.
+var defaultVersion = ""
 
 func main() {
 	args := os.Args[1:]
@@ -378,5 +381,42 @@ func resolveVersion() string {
 	if version := strings.TrimSpace(os.Getenv("DEADLETTER_VERSION")); version != "" {
 		return version
 	}
-	return defaultVersion
+	if defaultVersion != "" {
+		return defaultVersion
+	}
+	return vcsVersion()
+}
+
+// vcsVersion derives a version string from the embedded build info. For
+// release builds goreleaser sets defaultVersion via ldflags so this path is
+// only hit by `go build` / `go install` (returns the module version, or a
+// short commit + "-dirty" marker for local builds).
+func vcsVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "dev"
+	}
+	if v := strings.TrimSpace(info.Main.Version); v != "" && v != "(devel)" {
+		return v
+	}
+
+	var revision, modified string
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			revision = s.Value
+		case "vcs.modified":
+			modified = s.Value
+		}
+	}
+	if revision == "" {
+		return "dev"
+	}
+	if len(revision) > 7 {
+		revision = revision[:7]
+	}
+	if modified == "true" {
+		return "dev-" + revision + "-dirty"
+	}
+	return "dev-" + revision
 }
