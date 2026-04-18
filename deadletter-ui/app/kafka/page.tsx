@@ -60,6 +60,7 @@ import type {
 } from "@/lib/api/kafka-types"
 import { ProduceDialog } from "@/components/kafka/produce-dialog"
 import { CreateTopicDialog } from "@/components/kafka/create-topic-dialog"
+import { ToolBanner, StatGrid, SectionHead, PageContainer } from "@/components/shared/page-primitives"
 
 type Section = "overview" | "brokers" | "topics" | "consumers" | "schemas" | string
 
@@ -105,50 +106,27 @@ function OverviewContent({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border bg-card p-5">
-        <div className="flex items-center gap-3 mb-4">
-          <div className={cn(
-            "flex items-center justify-center h-10 w-10 rounded-lg",
-            config?.connected ? "bg-emerald-500/10" : "bg-amber-500/10",
-          )}>
-            <Box className={cn("h-5 w-5", config?.connected ? "text-emerald-500" : "text-amber-500")} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-foreground">Kafka Cluster</h2>
-              <span className={cn(
-                "inline-flex items-center gap-1.5 text-[11px] font-medium",
-                config?.connected ? "text-emerald-500" : "text-amber-500",
-              )}>
-                <span className={cn("h-1.5 w-1.5 rounded-full", config?.connected ? "bg-emerald-500" : "bg-amber-500")} />
-                {config?.connected ? "Connected" : "Disconnected"}
-              </span>
-            </div>
-            <p className="text-[11px] text-muted-foreground font-mono truncate mt-0.5">
-              {config?.config?.brokers?.join(", ") ?? "not configured"}
-            </p>
-          </div>
-        </div>
-        <div className="grid grid-cols-4 gap-4">
-          {[
-            { label: "Brokers", value: String(brokers.length), sub: brokers.length > 0 ? "healthy" : "none", color: "text-emerald-500" },
-            { label: "Topics", value: String(nonInternalTopics.length), sub: `${totalMessages.toLocaleString()} msgs`, color: "text-blue-500" },
-            { label: "Consumers", value: String(consumers.length), sub: laggingGroups > 0 ? `${laggingGroups} lagging` : "0 lagging", color: laggingGroups > 0 ? "text-amber-500" : "text-emerald-500" },
-            { label: "Messages", value: totalMessages.toLocaleString(), sub: `${nonInternalTopics.length} topics`, color: "text-purple-500" },
-          ].map((stat) => (
-            <div key={stat.label} className="space-y-0.5">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{stat.label}</p>
-              <p className="text-xl font-bold text-foreground tabular-nums">{stat.value}</p>
-              <p className={cn("text-[10px]", stat.color)}>{stat.sub}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ToolBanner
+        icon={<Box className="h-4 w-4" />}
+        title="Kafka Cluster"
+        status={config?.connected ? "ok" : "warn"}
+        statusLabel={config?.connected ? "connected" : "disconnected"}
+        meta={config?.config?.brokers?.join(", ") ?? "not configured"}
+      >
+        <StatGrid
+          items={[
+            { label: "Brokers", value: String(brokers.length), sub: brokers.length > 0 ? "healthy" : "none", tone: brokers.length > 0 ? "ok" : "warn" },
+            { label: "Topics", value: String(nonInternalTopics.length), sub: `${totalMessages.toLocaleString()} msgs` },
+            { label: "Consumers", value: String(consumers.length), sub: laggingGroups > 0 ? `${laggingGroups} lagging` : "0 lagging", tone: laggingGroups > 0 ? "warn" : "ok" },
+            { label: "Messages", value: totalMessages.toLocaleString(), sub: `${nonInternalTopics.length} topics` },
+          ]}
+        />
+      </ToolBanner>
 
       <div className="grid grid-cols-2 gap-6">
         {/* Topic breakdown */}
         <div className="space-y-3">
-          <h3 className="text-xs font-semibold text-foreground uppercase tracking-wider">Topics by messages</h3>
+          <SectionHead title="Topics by messages" />
           {nonInternalTopics.length === 0 ? (
             <p className="text-xs text-muted-foreground">No topics yet</p>
           ) : (
@@ -171,7 +149,7 @@ function OverviewContent({
                       </div>
                       <div className="h-1.5 rounded-full bg-muted overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-blue-500/60 transition-all"
+                          className="h-full rounded-full bg-[var(--accent-red)]/70 transition-all"
                           style={{ width: `${Math.max(2, pct)}%` }}
                         />
                       </div>
@@ -187,7 +165,7 @@ function OverviewContent({
           {/* Lagging consumers */}
           {laggingConsumers.length > 0 && (
             <div className="space-y-3">
-              <h3 className="text-xs font-semibold text-foreground uppercase tracking-wider">Lagging consumers</h3>
+              <SectionHead title="Lagging consumers" />
               <div className="space-y-1.5">
                 {laggingConsumers.slice(0, 5).map((g) => (
                   <div key={g.group_id} className="flex items-center justify-between rounded-md border px-3 py-2">
@@ -203,15 +181,10 @@ function OverviewContent({
 
           {/* Recent activity (live) */}
           <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <h3 className="text-xs font-semibold text-foreground uppercase tracking-wider">Live activity</h3>
-              {recentMessages.length > 0 && (
-                <span className="flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-2 w-2 rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
-                </span>
-              )}
-            </div>
+            <SectionHead
+              title="Live activity"
+              right={recentMessages.length > 0 ? <span className="live-dot" /> : null}
+            />
             {recentMessages.length === 0 ? (
               <p className="text-xs text-muted-foreground">Waiting for messages...</p>
             ) : (
@@ -1196,12 +1169,12 @@ export default function KafkaPage() {
   }
 
   return (
-    <div className="flex flex-1 overflow-hidden">
+    <div className="flex flex-1 overflow-hidden fade-up">
       {/* Sidebar */}
       <aside className="w-56 border-r border-border bg-background flex flex-col">
         <div className="px-3 pt-3 pb-2">
           <div className="flex items-center gap-2 px-2">
-            <Box className="h-4 w-4 text-orange-500" />
+            <Box className="h-4 w-4 text-[var(--accent-red)]" />
             <span className="text-xs font-semibold text-foreground">Kafka</span>
             <span className={cn(
               "ml-auto inline-flex items-center gap-1.5 text-[10px]",
@@ -1254,8 +1227,8 @@ export default function KafkaPage() {
                       <span className="font-mono truncate flex-1 text-left">{topic.name}</span>
                       {unreadTopics.has(topic.name) && (
                         <span className="flex h-2 w-2 shrink-0">
-                          <span className="animate-ping absolute inline-flex h-2 w-2 rounded-full bg-blue-400 opacity-75" />
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
+                          <span className="animate-ping absolute inline-flex h-2 w-2 rounded-full bg-[var(--accent-red)] opacity-75" />
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-[var(--accent-red)]" />
                         </span>
                       )}
                     </button>

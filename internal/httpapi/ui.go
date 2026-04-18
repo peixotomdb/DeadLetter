@@ -19,25 +19,48 @@ func (s *Server) attachUIRoutes(router *gin.Engine) {
 		s.Logger.Printf("serving ui assets from %s", s.UIRoot)
 	}
 
-	router.NoRoute(func(c *gin.Context) {
-		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
-			c.AbortWithStatus(http.StatusNotFound)
-			return
-		}
+	router.NoRoute(s.serveUI)
+}
 
-		target := sanitizeUIPath(c.Request.URL.Path)
-		if serve, resolved := shouldServeIndex(s.UIRoot, target); serve {
-			target = resolved
-		}
+// serveUI writes the static export file matching the request path, or index.html.
+func (s *Server) serveUI(c *gin.Context) {
+	if s.UIRoot == "" {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 
-		full := filepath.Join(s.UIRoot, strings.TrimPrefix(target, "/"))
-		if _, err := os.Stat(full); err != nil {
-			c.AbortWithStatus(http.StatusNotFound)
-			return
-		}
+	target := sanitizeUIPath(c.Request.URL.Path)
+	if serve, resolved := shouldServeIndex(s.UIRoot, target); serve {
+		target = resolved
+	}
 
-		http.ServeFile(c.Writer, c.Request, full)
-	})
+	full := filepath.Join(s.UIRoot, strings.TrimPrefix(target, "/"))
+	if _, err := os.Stat(full); err != nil {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+
+	http.ServeFile(c.Writer, c.Request, full)
+}
+
+// wantsHTML reports whether the client prefers an HTML response over JSON — i.e.,
+// a browser navigation rather than an XHR/fetch call.
+func wantsHTML(c *gin.Context) bool {
+	accept := c.GetHeader("Accept")
+	if accept == "" {
+		return false
+	}
+	// Explicit JSON or wildcard-only requests (fetch defaults) stay on the API.
+	if !strings.Contains(accept, "text/html") {
+		return false
+	}
+	// If the request also accepts JSON explicitly with a quality marker, it's still HTML-preferring
+	// when text/html is present — browsers send "text/html,application/xhtml+xml,...".
+	return true
 }
 
 func sanitizeUIPath(p string) string {

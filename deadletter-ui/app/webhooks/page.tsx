@@ -27,9 +27,6 @@ import {
   ShieldX,
   ShieldQuestion,
   Trash2,
-  TriangleAlert,
-  Wifi,
-  WifiOff,
   XCircle,
   Zap,
 } from "lucide-react"
@@ -304,85 +301,58 @@ export default function WebhooksPage() {
     }
   }, [])
 
-  const captureUrl = `${apiBase}/webhooks/your/path/here`
-
   return (
-    <div className="flex flex-col flex-1 overflow-hidden bg-background">
+    <div className="flex flex-col flex-1 overflow-hidden bg-background fade-up">
       {/* Header */}
-      <div className="shrink-0 border-b border-border bg-background/95 backdrop-blur">
-        <div className="flex items-center justify-between px-4 py-2.5">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-violet-500/10">
-              <Globe className="h-4 w-4 text-violet-500" />
-            </div>
-            <div>
-              <h1 className="text-sm font-semibold leading-tight">Webhooks</h1>
-              <p className="text-[11px] text-muted-foreground leading-tight">
-                Capture, inspect & replay HTTP requests
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="hidden md:flex items-center gap-3 text-[11px] text-muted-foreground">
-              <div className="flex items-center gap-1.5">
-                <Inbox className="h-3.5 w-3.5" />
-                <span className="font-medium text-foreground">{requests.length}</span> captured
-              </div>
-              <div className="h-3 w-px bg-border" />
-              <div className="flex items-center gap-1.5">
-                <Layers className="h-3.5 w-3.5" />
-                {formatBytes(totalBytes)}
-              </div>
-              <div className="h-3 w-px bg-border" />
-              <div className="flex items-center gap-1.5">
-                {sseStatus === "connected" ? (
-                  <Wifi className="h-3.5 w-3.5 text-emerald-500" />
-                ) : (
-                  <WifiOff className="h-3.5 w-3.5 text-amber-500" />
-                )}
-                <span className="capitalize">{sseStatus}</span>
-              </div>
-              <div className="h-3 w-px bg-border" />
-              <div className="flex items-center gap-1.5">
-                <Send className="h-3.5 w-3.5" />
-                Forward{" "}
-                <span
-                  className={cn(
-                    "font-medium",
-                    config?.forward.enabled ? "text-emerald-500" : "text-muted-foreground",
-                  )}
+      <header className="border-b border-border bg-background/95 backdrop-blur">
+        <div className="px-6 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <WebhookStat icon={Globe} label="Capture">
+                <button
+                  type="button"
+                  onClick={() => copyToClipboard(`${apiBase}/webhooks/`, "Base URL")}
+                  className="mono inline-flex items-center gap-1.5 text-foreground hover:text-[var(--accent-red)] transition-colors"
+                  title="Copy base URL"
                 >
+                  {apiBase}/webhooks/*
+                  <Copy className="h-3 w-3 opacity-60" />
+                </button>
+              </WebhookStat>
+              <WebhookStat icon={Inbox} label="Captured">
+                <span className="font-medium text-foreground">{requests.length}</span>
+              </WebhookStat>
+              <WebhookStat icon={Layers} label="Size">
+                <span className="font-medium text-foreground">{formatBytes(totalBytes)}</span>
+              </WebhookStat>
+              <WebhookStat icon={Activity} label="Events">
+                {sseStatus === "connected" ? (
+                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                ) : (
+                  <span className="h-2 w-2 rounded-full bg-amber-400" />
+                )}
+                <span className="font-medium text-foreground capitalize">{sseStatus}</span>
+              </WebhookStat>
+              <WebhookStat icon={Send} label="Forward">
+                <span className={cn("font-medium", config?.forward.enabled ? "text-foreground" : "text-amber-500")}>
                   {config?.forward.enabled ? "On" : "Off"}
                 </span>
-              </div>
+              </WebhookStat>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Zap className="h-3 w-3" />
+              <span className="truncate max-w-[300px]">
+                {sseStatus === "connected" ? "Live — listening for requests" : "Reconnecting…"}
+              </span>
             </div>
           </div>
         </div>
-
-        {/* Capture URL banner */}
-        <div className="px-4 pb-2.5">
-          <div className="flex items-center gap-2 rounded-md border border-dashed border-violet-500/30 bg-violet-500/5 px-3 py-1.5">
-            <Zap className="h-3.5 w-3.5 text-violet-500 shrink-0" />
-            <span className="text-[11px] text-muted-foreground shrink-0">Send webhooks to:</span>
-            <code className="text-[11px] font-mono text-foreground truncate flex-1">
-              {captureUrl}
-            </code>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-6 px-1.5"
-              onClick={() => copyToClipboard(`${apiBase}/webhooks/`, "Base URL")}
-            >
-              <Copy className="h-3 w-3" />
-            </Button>
-          </div>
-        </div>
-      </div>
+      </header>
 
       <div className="flex flex-1 overflow-hidden">
         {/* List Panel */}
-        <div className="w-[420px] shrink-0 border-r border-border flex flex-col bg-muted/20">
+        <div className="w-80 shrink-0 border-r border-border flex flex-col bg-muted/30">
           {/* Search & filters */}
           <div className="shrink-0 px-3 py-2.5 border-b border-border space-y-2 bg-background">
             <div className="flex items-center gap-2">
@@ -471,7 +441,7 @@ export default function WebhooksPage() {
                       className={cn(
                         "w-full text-left px-3 py-2.5 border-b border-border/50 transition-all relative",
                         "hover:bg-background",
-                        isSelected && "bg-background ring-1 ring-inset ring-violet-500/30",
+                        isSelected && "bg-background ring-1 ring-inset ring-[var(--accent-red-border)]",
                         isHighlighted && "animate-in fade-in slide-in-from-left-2 duration-500",
                       )}
                     >
@@ -522,7 +492,7 @@ export default function WebhooksPage() {
                         <ChevronRight
                           className={cn(
                             "h-3.5 w-3.5 text-muted-foreground/40 shrink-0 mt-0.5 transition-transform",
-                            isSelected && "translate-x-0.5 text-violet-500",
+                            isSelected && "translate-x-0.5 text-[var(--accent-red)]",
                           )}
                         />
                       </div>
@@ -549,8 +519,8 @@ export default function WebhooksPage() {
             />
           ) : (
             <div className="flex flex-col items-center justify-center h-full p-8 text-center">
-              <div className="h-16 w-16 rounded-full bg-violet-500/10 flex items-center justify-center mb-4">
-                <Globe className="h-7 w-7 text-violet-500" />
+              <div className="h-16 w-16 rounded-full bg-[var(--accent-red-bg)] flex items-center justify-center mb-4">
+                <Globe className="h-7 w-7 text-[var(--accent-red)]" />
               </div>
               <h2 className="text-sm font-semibold text-foreground">Listening for webhooks</h2>
               <p className="text-xs text-muted-foreground mt-1 max-w-md">
@@ -569,7 +539,7 @@ export default function WebhooksPage() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Play className="h-4 w-4 text-violet-500" />
+              <Play className="h-4 w-4 text-[var(--accent-red)]" />
               Replay Webhook
             </DialogTitle>
             <DialogDescription>
@@ -869,6 +839,24 @@ function WebhookDetail({
           </Card>
         </TabsContent>
       </Tabs>
+    </div>
+  )
+}
+
+function WebhookStat({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="inline-flex items-center gap-2 whitespace-nowrap pr-4 mr-4 border-r border-border/60 last:border-r-0 last:pr-0 last:mr-0">
+      <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
+      <div className="inline-flex items-center gap-2 text-xs text-muted-foreground/80">{children}</div>
     </div>
   )
 }
