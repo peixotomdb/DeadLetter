@@ -5,6 +5,7 @@ go 1.23.0
 toolchain go1.24.11
 
 require (
+	fyne.io/systray v1.12.0
 	github.com/gin-contrib/cors v1.7.4
 	github.com/gin-gonic/gin v1.10.0
 	github.com/linkedin/goavro/v2 v2.15.0
@@ -14,7 +15,6 @@ require (
 )
 
 require (
-	fyne.io/systray v1.12.0 // indirect
 	github.com/bytedance/sonic v1.12.6 // indirect
 	github.com/bytedance/sonic/loader v0.2.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
