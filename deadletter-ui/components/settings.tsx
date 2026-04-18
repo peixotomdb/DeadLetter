@@ -44,6 +44,9 @@ import {
   Eye,
   EyeOff,
   Send,
+  Download,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -59,6 +62,11 @@ import { fetchRedisConfig, updateRedisConfig } from "@/lib/api/redis-client";
 import type { RedisConfig } from "@/lib/api/redis-types";
 import { fetchWebhookConfig, updateWebhookConfig } from "@/lib/api/webhook-client";
 import type { WebhookConfig } from "@/lib/api/webhook-types";
+import {
+  applyUpdate,
+  checkForUpdates,
+  type UpdateCheckResponse,
+} from "@/lib/api/update-client";
 
 const emptyReplay: ReplayConfig = {
   enabled: false,
@@ -165,6 +173,13 @@ export function SettingsDialog({
   const [savingWebhook, setSavingWebhook] = useState(false);
   const [showWebhookSecret, setShowWebhookSecret] = useState(false);
 
+  // Update state
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResponse | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateInstalled, setUpdateInstalled] = useState(false);
+
   const replayConfig = health?.replay?.config ?? emptyReplay;
   const retentionConfig = health?.retention?.config ?? { minutes: 3 * 24 * 60 };
   const effectiveRetentionMinutes =
@@ -181,6 +196,9 @@ export function SettingsDialog({
     setKafkaConnectionStatus("idle");
     setRedisConnectionStatus("idle");
     setShowWebhookSecret(false);
+    setUpdateInfo(null);
+    setUpdateError(null);
+    setUpdateInstalled(false);
     fetchWebhookConfig()
       .then((data) => setDraftWebhook(data.config))
       .catch(() => setDraftWebhook(emptyWebhookConfig));
@@ -359,6 +377,49 @@ export function SettingsDialog({
     }
   };
 
+  const handleCheckUpdate = useCallback(async () => {
+    setCheckingUpdate(true);
+    setUpdateError(null);
+    try {
+      const info = await checkForUpdates();
+      setUpdateInfo(info);
+      if (!info.update_available) {
+        toast.success(`Up to date — running ${info.current || "latest"}`);
+      } else {
+        toast.info(`Update available: ${info.latest}`);
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Update check failed";
+      setUpdateError(msg);
+      toast.error(msg);
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, []);
+
+  const handleInstallUpdate = useCallback(async () => {
+    setInstallingUpdate(true);
+    setUpdateError(null);
+    try {
+      const result = await applyUpdate();
+      if (result.ok && result.restart_required) {
+        setUpdateInstalled(true);
+        toast.success(
+          `Installed ${result.to}. Restart deadletter to activate.`,
+          { duration: 8000 }
+        );
+      } else if (result.ok) {
+        toast.success("Already on the latest version");
+      }
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Update install failed";
+      setUpdateError(msg);
+      toast.error(msg);
+    } finally {
+      setInstallingUpdate(false);
+    }
+  }, []);
+
   const handleWebhookSave = async () => {
     setSavingWebhook(true);
     try {
@@ -499,6 +560,75 @@ export function SettingsDialog({
                     checked={soundEnabled}
                     onCheckedChange={onToggleSound}
                   />
+                </div>
+
+                {/* Updates */}
+                <SectionHeader icon={<Download className="h-3.5 w-3.5" />} title="Updates" />
+                <div className="space-y-3 rounded-xl border border-border/40 bg-muted/20 p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-foreground">
+                        deadletter{" "}
+                        <span className="mono text-muted-foreground">{version}</span>
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {updateInfo?.update_available
+                          ? `New release available: ${updateInfo.latest}`
+                          : updateInfo
+                          ? "You're on the latest release."
+                          : "Check GitHub for a newer binary and swap it in place."}
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 shrink-0 text-xs"
+                      disabled={checkingUpdate || installingUpdate}
+                      onClick={handleCheckUpdate}
+                    >
+                      <RefreshCw
+                        className={cn(
+                          "mr-1.5 h-3 w-3",
+                          checkingUpdate && "animate-spin"
+                        )}
+                      />
+                      {checkingUpdate ? "Checking..." : "Check for updates"}
+                    </Button>
+                  </div>
+
+                  {updateInfo?.update_available && !updateInstalled && (
+                    <Button
+                      className="h-9 w-full text-xs"
+                      disabled={installingUpdate}
+                      onClick={handleInstallUpdate}
+                    >
+                      <Download
+                        className={cn(
+                          "mr-1.5 h-3.5 w-3.5",
+                          installingUpdate && "animate-pulse"
+                        )}
+                      />
+                      {installingUpdate
+                        ? `Installing ${updateInfo.latest}...`
+                        : `Install ${updateInfo.latest}`}
+                    </Button>
+                  )}
+
+                  {updateInstalled && (
+                    <div className="flex items-start gap-2 rounded-lg border border-[var(--status-ok)]/30 bg-[var(--status-ok)]/10 px-3 py-2 text-[11px] text-[var(--status-ok)]">
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        Installed — restart deadletter to finish the upgrade.
+                      </span>
+                    </div>
+                  )}
+
+                  {updateError && (
+                    <div className="flex items-start gap-2 rounded-lg border border-[var(--status-err)]/30 bg-[var(--status-err)]/10 px-3 py-2 text-[11px] text-[var(--status-err)]">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span className="break-words">{updateError}</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Recent activity */}

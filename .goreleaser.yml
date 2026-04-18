@@ -1,0 +1,78 @@
+version: 2
+project_name: deadletter
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: deadletter
+    main: ./cmd/deadletter
+    binary: deadletter
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X main.defaultVersion={{.Version}}
+  - id: deadletterctl
+    main: ./cmd/deadletterctl
+    binary: deadletterctl
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+
+archives:
+  - id: default
+    builds:
+      - deadletter
+      - deadletterctl
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format: tar.gz
+    files:
+      - README.md
+      - LICENSE*
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^chore:"
+      - "^test:"
+
+brews:
+  - name: deadletter
+    repository:
+      owner: deadletter-engine
+      name: homebrew-deadletter
+    homepage: https://github.com/peixotomdb/deadletter
+    description: Local-first message observability — SMTP, Kafka, Redis, webhooks in one binary
+    license: MIT
+    install: |
+      bin.install "deadletter"
+      bin.install "deadletterctl" if File.exist?("deadletterctl")
+    test: |
+      assert_match(/deadletter v?\d+\.\d+\.\d+/, shell_output("#{bin}/deadletter version"))
+    service: |
+      run [opt_bin/"deadletter", "up", "--smtp", ":1025", "--http", ":8025"]
+      keep_alive true
+      working_dir var/"deadletter"
+      log_path var/"log/deadletter.log"
+      error_log_path var/"log/deadletter.err.log"

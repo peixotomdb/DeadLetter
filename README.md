@@ -58,6 +58,7 @@ $ curl -fsSL https://deadletter.dev/install.sh | bash
   - [curl | bash](#curl--bash)
   - [Docker](#docker)
   - [From source](#from-source)
+- [First run & updates](#first-run--updates)
 - [Quick start](#quick-start)
 - [CLI](#cli)
 - [Configuration](#configuration)
@@ -171,6 +172,43 @@ go build -ldflags='-s -w' -o deadletter ./cmd/deadletter
 ```
 
 Requires **Go 1.23+**. The UI is a separate Next.js app in `deadletter-ui/` — build with `pnpm build` and point `--ui-dir` at `deadletter-ui/out`, or run the UI in dev with `pnpm dev` (port 3000).
+
+---
+
+## First run & updates
+
+On the first launch in a fresh directory, `deadletter up` detects a missing config and drops you into an interactive setup:
+
+```console
+$ deadletter up
+📮 deadletter setup (first run)
+
+Press Enter for defaults shown in [brackets].
+
+Use recommended defaults? (emails + webhooks, no Kafka/Redis) [Y/n]: 
+✓ wrote deadletter-config.json
+→ run deadletter up to start.
+```
+
+Hit Enter to accept the safe defaults (SMTP + webhooks on, Kafka/Redis off). Answer `n` once if you want to flip on Kafka or Redis and supply their addresses. The wizard writes `deadletter-config.json` next to the binary — re-run it any time with:
+
+```bash
+deadletter init          # refuses to overwrite; pass --force to redo
+deadletter init --force
+```
+
+Headless environments (Docker, CI, piped stdin) skip the wizard and keep the existing default behavior.
+
+### In-place updates
+
+```bash
+deadletter update          # fetch latest release, verify sha256, swap the binary
+deadletter update --check  # just report what's available
+```
+
+No `rm`, no re-running the install script. The updater downloads the release tarball for your OS/arch, verifies the published `checksums.txt`, and atomically replaces the running binary. If the install path needs root (`/usr/local/bin`), re-run with `sudo deadletter update`.
+
+Homebrew users can keep using `brew upgrade deadletter` — same outcome, different delivery.
 
 ---
 
