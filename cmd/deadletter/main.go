@@ -21,7 +21,9 @@ import (
 	"github.com/peixotomdb/deadletter/internal/retention"
 	"github.com/peixotomdb/deadletter/internal/smtp"
 	"github.com/peixotomdb/deadletter/internal/storage"
+	"github.com/peixotomdb/deadletter/internal/update"
 	"github.com/peixotomdb/deadletter/internal/webhook"
+	"github.com/peixotomdb/deadletter/internal/wizard"
 )
 
 const (
@@ -37,6 +39,12 @@ func main() {
 		switch args[0] {
 		case "up", "start", "server":
 			runUp(args[1:])
+			return
+		case "init", "setup":
+			runInit(args[1:])
+			return
+		case "update", "upgrade", "self-update":
+			runUpdate(args[1:])
 			return
 		case "version", "-v", "--version":
 			fmt.Printf("deadletter %s\n", resolveVersion())
@@ -54,11 +62,41 @@ func main() {
 	runUp(args)
 }
 
+func runInit(args []string) {
+	fs := flag.NewFlagSet("init", flag.ExitOnError)
+	configPath := fs.String("config-path", "deadletter-config.json", "where to write the config file")
+	force := fs.Bool("force", false, "overwrite existing config without prompting")
+	_ = fs.Parse(args)
+
+	if _, err := wizard.Run(os.Stdin, os.Stdout, *configPath, *force); err != nil {
+		fmt.Fprintf(os.Stderr, "init: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func runUpdate(args []string) {
+	fs := flag.NewFlagSet("update", flag.ExitOnError)
+	checkOnly := fs.Bool("check", false, "check for updates without installing")
+	_ = fs.Parse(args)
+
+	err := update.Run(update.Options{
+		CurrentVersion: resolveVersion(),
+		Out:            os.Stdout,
+		CheckOnly:      *checkOnly,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "update: %v\n", err)
+		os.Exit(1)
+	}
+}
+
 func printHelp() {
 	fmt.Printf(`deadletter %s — %s
 
 Usage:
   deadletter up [flags]        start the capture server (default)
+  deadletter init [--force]    interactive first-run setup
+  deadletter update [--check]  fetch and install the latest release
   deadletter version           print version and exit
   deadletter help              show this message
 
@@ -108,6 +146,15 @@ func runUp(args []string) {
 	}
 	if *noColor {
 		os.Setenv("NO_COLOR", "1")
+	}
+
+	// First-run: if no config file and stdin is a TTY, run the wizard. In
+	// non-interactive environments we silently proceed with defaults so
+	// Docker/CI invocations keep working.
+	if _, err := os.Stat(*configPath); os.IsNotExist(err) && isInteractive() {
+		if _, werr := wizard.Run(os.Stdin, os.Stdout, *configPath, false); werr != nil {
+			fmt.Fprintf(os.Stderr, "skipping setup: %v\n", werr)
+		}
 	}
 
 	bootOut := io.Writer(os.Stdout)
@@ -310,6 +357,21 @@ func uiURL(httpAddr, uiDir string) string {
 		host = "localhost" + host
 	}
 	return "http://" + host
+}
+
+func isInteractive() bool {
+	fi, err := os.Stdin.Stat()
+	if err != nil {
+		return false
+	}
+	if (fi.Mode() & os.ModeCharDevice) == 0 {
+		return false
+	}
+	fo, err := os.Stdout.Stat()
+	if err != nil {
+		return false
+	}
+	return (fo.Mode() & os.ModeCharDevice) != 0
 }
 
 func resolveVersion() string {

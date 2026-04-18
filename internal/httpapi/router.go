@@ -50,6 +50,12 @@ func (s *Server) buildRouter() *gin.Engine {
 	router.POST("/retention/cleanup", s.handleRunCleanup)
 	router.POST("/retention/cleanup/all", s.handleRunCleanupAll)
 
+	updateGroup := router.Group("/update")
+	{
+		updateGroup.GET("/check", s.handleUpdateCheck)
+		updateGroup.POST("/apply", s.handleUpdateApply)
+	}
+
 	// Kafka routes
 	kafkaGroup := router.Group("/kafka")
 	{
