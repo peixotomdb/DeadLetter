@@ -147,6 +147,27 @@ export function EmailDetail({
     )
   }, [email.parsed?.bodies])
 
+  const jsonBody = useMemo(() => {
+    if (!email.parsed?.bodies) return undefined
+    return email.parsed.bodies.find(
+      (body) => body.content_type?.toLowerCase().includes("json") && body.content && !body.error,
+    )
+  }, [email.parsed?.bodies])
+
+  const prettyText = useMemo(() => {
+    const src = jsonBody?.content ?? textBody?.content
+    if (!src) return undefined
+    const trimmed = src.trim()
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      try {
+        return JSON.stringify(JSON.parse(trimmed), null, 2)
+      } catch {
+        return src
+      }
+    }
+    return src
+  }, [jsonBody?.content, textBody?.content])
+
   const handleCopySubject = useCallback(async () => {
     const subject = email.immutable.headers?.subject
     if (!subject || typeof navigator === "undefined" || !navigator.clipboard) {
@@ -275,15 +296,19 @@ export function EmailDetail({
             scrolling="auto"
             title="email-html-preview"
           />
+        ) : prettyText ? (
+          <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap break-words p-6 font-mono text-xs leading-relaxed">
+            {prettyText}
+          </pre>
         ) : htmlBodyError ? (
           <div className="p-6 text-sm text-destructive">{htmlBodyError}</div>
         ) : (
-          <div className="p-6 text-sm text-muted-foreground">No HTML body detected.</div>
+          <div className="p-6 text-sm text-muted-foreground">No body detected.</div>
         )}
       </Card>
 
       <div className="space-y-2">
-        {(textBody || textBodyError) && (
+        {htmlContent && (textBody || textBodyError) && (
           <details className="group">
             <summary className="flex cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground hover:text-foreground py-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 px-1 -mx-1">
               <FileText className="h-4 w-4" />
@@ -309,7 +334,12 @@ export function EmailDetail({
           </summary>
           <div className="rounded-lg border border-border/50 bg-muted/30 p-4 mt-1">
             {rawLoading ? (
-              <div className="text-sm text-muted-foreground">Loading...</div>
+              <div className="space-y-2">
+                <div className="h-2.5 w-[90%] rounded-sm bg-muted animate-pulse" />
+                <div className="h-2.5 w-[70%] rounded-sm bg-muted animate-pulse" />
+                <div className="h-2.5 w-[85%] rounded-sm bg-muted animate-pulse" />
+                <div className="h-2.5 w-[60%] rounded-sm bg-muted animate-pulse" />
+              </div>
             ) : rawError ? (
               <div className="text-sm text-destructive">{rawError}</div>
             ) : (

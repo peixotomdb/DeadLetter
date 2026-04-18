@@ -25,15 +25,12 @@ func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 		return
 	}
 
-	// Serve UI assets instead of capturing them as webhooks.
-	// This handles two cases:
-	//   1. Browser navigating to /webhooks (Accept: text/html) → serve webhooks.html
-	//   2. Next.js RSC/static requests under /webhooks/ (e.g. __next._tree.txt) → serve from disk
-	if c.Request.Method == http.MethodGet && s.UIRoot != "" {
+	// A bare GET on /webhooks or /webhooks/ is always the UI/prefetch, never a
+	// real webhook — we never want that captured as noise.
+	if c.Request.Method == http.MethodGet {
 		rawPath := strings.TrimPrefix(c.Request.URL.Path, "/webhooks")
 		if rawPath == "" || rawPath == "/" {
-			accept := c.GetHeader("Accept")
-			if strings.Contains(accept, "text/html") {
+			if s.UIRoot != "" {
 				for _, name := range []string{"webhooks.html", "webhook.html"} {
 					fp := filepath.Join(s.UIRoot, name)
 					if _, err := os.Stat(fp); err == nil {
@@ -42,6 +39,8 @@ func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 					}
 				}
 			}
+			c.AbortWithStatus(http.StatusNotFound)
+			return
 		}
 		// Next.js RSC requests: _rsc query param, or __next.* files, or RSC header
 		if rawPath != "" && rawPath != "/" {

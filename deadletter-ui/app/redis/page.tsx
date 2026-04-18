@@ -34,6 +34,7 @@ import type {
   ChannelInfo,
   ChannelMessage,
 } from "@/lib/api/redis-types"
+import { ToolBanner, StatGrid, SectionHead } from "@/components/shared/page-primitives"
 
 type Section = "overview" | "channels" | "keys" | string
 
@@ -84,46 +85,22 @@ function OverviewContent({
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border bg-card p-5">
-        <div className="flex items-center gap-3 mb-4">
-          <div className={cn(
-            "flex items-center justify-center h-10 w-10 rounded-lg",
-            config?.connected ? "bg-emerald-500/10" : "bg-amber-500/10",
-          )}>
-            <Database className={cn("h-5 w-5", config?.connected ? "text-emerald-500" : "text-amber-500")} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold text-foreground">Redis Server</h2>
-              <span className={cn(
-                "inline-flex items-center gap-1.5 text-[11px] font-medium",
-                config?.connected ? "text-emerald-500" : "text-amber-500",
-              )}>
-                <span className={cn("h-1.5 w-1.5 rounded-full", config?.connected ? "bg-emerald-500" : "bg-amber-500")} />
-                {config?.connected ? "Connected" : "Disconnected"}
-              </span>
-            </div>
-            <p className="text-[11px] text-muted-foreground font-mono truncate mt-0.5">
-              {config?.config?.addr ?? "not configured"}
-              {info?.info?.version ? ` · v${info.info.version}` : ""}
-            </p>
-          </div>
-        </div>
-        <div className="grid grid-cols-4 gap-4">
-          {[
-            { label: "Keys", value: info ? info.keys.toLocaleString() : "—", sub: `db${config?.config?.db ?? 0}`, color: "text-blue-500" },
-            { label: "Channels", value: String(channels.length), sub: channels.reduce((s, c) => s + c.subscribers, 0) + " subs", color: "text-purple-500" },
-            { label: "Clients", value: info?.info?.connected_clients?.toString() ?? "—", sub: info?.info?.used_memory_human ?? "—", color: "text-orange-500" },
-            { label: "Uptime", value: info?.info?.uptime_seconds ? formatUptime(info.info.uptime_seconds) : "—", sub: info?.info?.mode ?? "standalone", color: "text-emerald-500" },
-          ].map((stat) => (
-            <div key={stat.label} className="space-y-0.5">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{stat.label}</p>
-              <p className="text-xl font-bold text-foreground tabular-nums">{stat.value}</p>
-              <p className={cn("text-[10px]", stat.color)}>{stat.sub}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ToolBanner
+        icon={<Database className="h-4 w-4" />}
+        title="Redis Server"
+        status={config?.connected ? "ok" : "warn"}
+        statusLabel={config?.connected ? "connected" : "disconnected"}
+        meta={`${config?.config?.addr ?? "not configured"}${info?.info?.version ? ` · v${info.info.version}` : ""}`}
+      >
+        <StatGrid
+          items={[
+            { label: "Keys", value: info ? info.keys.toLocaleString() : "—", sub: `db${config?.config?.db ?? 0}` },
+            { label: "Channels", value: String(channels.length), sub: `${channels.reduce((s, c) => s + c.subscribers, 0)} subs` },
+            { label: "Clients", value: info?.info?.connected_clients?.toString() ?? "—", sub: info?.info?.used_memory_human ?? "—" },
+            { label: "Uptime", value: info?.info?.uptime_seconds ? formatUptime(info.info.uptime_seconds) : "—", sub: info?.info?.mode ?? "standalone", tone: "ok" },
+          ]}
+        />
+      </ToolBanner>
 
       <div className="grid grid-cols-2 gap-6">
         {/* Active channels */}
@@ -140,7 +117,7 @@ function OverviewContent({
                   onClick={() => onSelectChannel(ch.name)}
                 >
                   <div className="flex items-center gap-2">
-                    <Radio className="h-3 w-3 text-purple-500" />
+                    <Radio className="h-3 w-3 text-[var(--accent-red)]" />
                     <span className="text-xs font-mono text-foreground">{ch.name}</span>
                   </div>
                   <Badge variant="secondary" className="text-[10px]">
@@ -255,7 +232,7 @@ function ChannelDetailContent({
           </Button>
           <div>
             <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-              <Radio className="h-4 w-4 text-purple-500" />
+              <Radio className="h-4 w-4 text-[var(--accent-red)]" />
               {channelName}
             </h2>
             <div className="flex items-center gap-2 mt-0.5">
@@ -576,12 +553,12 @@ export default function RedisPage() {
   })()
 
   return (
-    <div className="flex-1 flex min-h-0">
+    <div className="flex flex-1 overflow-hidden fade-up">
       {/* Sidebar */}
-      <div className="w-56 shrink-0 border-r bg-background overflow-y-auto">
-        <div className="p-3">
-          <div className="flex items-center gap-2 px-2 mb-3">
-            <Database className="h-4 w-4 text-red-500" />
+      <aside className="w-56 border-r border-border bg-background flex flex-col">
+        <div className="px-3 pt-3 pb-2">
+          <div className="flex items-center gap-2 px-2">
+            <Database className="h-4 w-4 text-[var(--accent-red)]" />
             <span className="text-xs font-semibold text-foreground">Redis</span>
             <span className={cn(
               "ml-auto inline-flex items-center gap-1.5 text-[10px]",
@@ -591,35 +568,42 @@ export default function RedisPage() {
               {config?.connected ? "Live" : "Off"}
             </span>
           </div>
-
-          <nav className="space-y-0.5">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                className={cn(
-                  "w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs select-none transition-colors",
-                  activeSection === item.id
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
-                )}
-                onClick={() => {
-                  setActiveSection(item.id)
-                  setSelectedChannel(null)
-                }}
-              >
-                {item.icon}
-                <span className="flex-1 text-left">{item.label}</span>
-                {item.count !== undefined && (
-                  <span className="text-[10px] opacity-60">{item.count}</span>
-                )}
-              </button>
-            ))}
-          </nav>
         </div>
-      </div>
+
+        <nav className="flex-1 overflow-y-auto py-2">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => {
+                setActiveSection(item.id)
+                setSelectedChannel(null)
+              }}
+              className={cn(
+                "w-full flex items-center gap-2 px-3 py-1.5 text-xs select-none transition-colors",
+                activeSection === item.id
+                  ? "text-foreground bg-muted/50 font-medium"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/30",
+              )}
+            >
+              <span className="text-muted-foreground">{item.icon}</span>
+              <span className="flex-1 text-left">{item.label}</span>
+              {item.count !== undefined && (
+                <span className="text-[10px] text-muted-foreground tabular-nums">{item.count}</span>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        <div className="p-3 border-t border-border">
+          <Button variant="ghost" size="sm" className="w-full text-xs gap-1.5 h-7" onClick={loadData}>
+            <RefreshCcw className={cn("h-3 w-3", loading && "animate-spin")} />
+            Refresh
+          </Button>
+        </div>
+      </aside>
 
       {/* Main content */}
-      <div className="flex-1 overflow-auto p-6">{content}</div>
+      <main className="flex-1 overflow-y-auto p-6">{content}</main>
     </div>
   )
 }
@@ -695,7 +679,7 @@ function ChannelsContent({
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <Radio className="h-3 w-3 text-purple-500" />
+                      <Radio className="h-3 w-3 text-[var(--accent-red)]" />
                       <span className="font-medium text-foreground font-mono">{ch.name}</span>
                     </div>
                   </td>

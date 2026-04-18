@@ -173,20 +173,26 @@ export function SettingsDialog({
   const version = health?.version ?? getAppVersion();
 
   useEffect(() => {
-    if (open) {
-      setActiveTab("general");
-      setDraftReplay(replayConfig);
-      setDraftRetentionMinutes(effectiveRetentionMinutes);
-      setRetentionUnit(pickRetentionUnit(effectiveRetentionMinutes));
-      setKafkaConnectionStatus("idle");
-      setRedisConnectionStatus("idle");
-      setShowWebhookSecret(false);
-      // Load webhook config
-      fetchWebhookConfig()
-        .then((data) => setDraftWebhook(data.config))
-        .catch(() => setDraftWebhook(emptyWebhookConfig));
-    }
-  }, [effectiveRetentionMinutes, open, replayConfig]);
+    if (!open) return;
+    setActiveTab("general");
+    setDraftReplay(replayConfig);
+    setDraftRetentionMinutes(effectiveRetentionMinutes);
+    setRetentionUnit(pickRetentionUnit(effectiveRetentionMinutes));
+    setKafkaConnectionStatus("idle");
+    setRedisConnectionStatus("idle");
+    setShowWebhookSecret(false);
+    fetchWebhookConfig()
+      .then((data) => setDraftWebhook(data.config))
+      .catch(() => setDraftWebhook(emptyWebhookConfig));
+    fetchKafkaConfig()
+      .then((res) => setDraftKafka(res.config))
+      .catch(() => setDraftKafka(emptyKafkaConfig));
+    fetchRedisConfig()
+      .then((res) => setDraftRedis(res.config))
+      .catch(() => setDraftRedis(emptyRedisConfig));
+    // Intentionally only run when `open` flips — avoid overwriting drafts on health refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -281,10 +287,11 @@ export function SettingsDialog({
     setTestingKafka(true);
     setKafkaConnectionStatus("idle");
     try {
-      const config = await fetchKafkaConfig();
-      setDraftKafka(config);
-      setKafkaConnectionStatus("connected");
-      toast.success("Kafka connection verified");
+      const res = await fetchKafkaConfig();
+      setDraftKafka(res.config);
+      setKafkaConnectionStatus(res.connected ? "connected" : "disconnected");
+      if (res.connected) toast.success("Kafka connection verified");
+      else toast.error("Kafka cluster unreachable");
     } catch (error) {
       setKafkaConnectionStatus("disconnected");
       toast.error(
@@ -374,77 +381,76 @@ export function SettingsDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50">
-      {/* Subtle backdrop */}
-      <div className="absolute inset-0 bg-background/60 backdrop-blur-sm" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-background/70 backdrop-blur-sm" />
 
-      {/* Settings panel - positioned top right */}
       <div
         ref={panelRef}
-        className="absolute right-4 top-4 w-[480px] max-h-[calc(100vh-2rem)] animate-in slide-in-from-top-2 fade-in-0 duration-200"
+        className="relative w-full max-w-[820px] h-[min(640px,calc(100vh-2rem))] animate-in fade-in-0 zoom-in-[0.98] duration-150"
       >
-        <div className="flex flex-col overflow-hidden rounded-2xl border border-border/50 bg-card shadow-2xl shadow-black/10">
-          <div className="flex items-center justify-between border-b border-border/50 px-5 py-3.5">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-foreground/5">
-                <Settings className="h-4 w-4 text-foreground/70" />
+        <div className="flex h-full overflow-hidden rounded-[var(--radius-card)] border border-border bg-card shadow-2xl shadow-black/40">
+          {/* Left rail — tabs */}
+          <div className="flex w-[180px] shrink-0 flex-col border-r border-border bg-[var(--elev-2)]/40">
+            <div className="flex items-center gap-2 px-4 py-4">
+              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent-red)] text-[var(--primary-foreground)]">
+                <Settings className="h-3.5 w-3.5" />
               </div>
-              <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                  Settings
-                </h2>
-                <p className="text-[11px] text-muted-foreground">{version}</p>
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold leading-tight">Settings</p>
+                <p className="mono text-[10px] text-muted-foreground">{version}</p>
               </div>
             </div>
-
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground"
-                    onClick={() => onOpenChange(false)}
+            <nav className="flex-1 space-y-0.5 px-2">
+              {tabs.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-[12px] font-medium transition-colors",
+                      isActive
+                        ? "bg-[var(--sidebar-accent)] text-[var(--accent-red)] ring-1 ring-inset ring-[var(--accent-red-border)]"
+                        : "text-muted-foreground hover:text-foreground hover:bg-[var(--elev-2)]",
+                    )}
                   >
-                    <X className="h-3.5 w-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">Close</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+                    <Icon className="h-3.5 w-3.5" />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </nav>
           </div>
 
-          {healthError && (
-            <div className="bg-destructive/10 px-4 py-2 text-xs text-destructive">
-              {healthError}
+          {/* Right — content */}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3">
+              <h3 className="text-[13px] font-semibold capitalize">{activeTab}</h3>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="h-7 w-7 rounded-md text-muted-foreground hover:text-foreground"
+                      onClick={() => onOpenChange(false)}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">Close (Esc)</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
-          )}
 
-          {/* Navigation tabs */}
-          <div className="flex border-b border-border/50">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "flex flex-1 items-center justify-center gap-1.5 px-2 py-2.5 text-xs font-medium transition-colors",
-                    isActive
-                      ? "border-b-2 border-foreground text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+            {healthError && (
+              <div className="shrink-0 border-b border-[var(--status-err)]/30 bg-[var(--status-err)]/10 px-5 py-2 text-[11px] text-[var(--status-err)]">
+                {healthError}
+              </div>
+            )}
 
-          {/* Content area */}
-          <div className="max-h-[60vh] overflow-y-auto p-4">
+            <div className="min-h-0 flex-1 overflow-y-auto p-5">
             {/* General Tab */}
             {activeTab === "general" && (
               <div className="space-y-4">
@@ -906,16 +912,16 @@ export function SettingsDialog({
                     className={cn(
                       "flex items-center gap-2 rounded-lg px-3 py-2 text-[11px]",
                       kafkaConnectionStatus === "connected"
-                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                        : "bg-destructive/10 text-destructive"
+                        ? "border border-[var(--status-ok)]/30 bg-[var(--status-ok)]/10 text-[var(--status-ok)]"
+                        : "border border-[var(--status-err)]/30 bg-[var(--status-err)]/10 text-[var(--status-err)]"
                     )}
                   >
                     <span
                       className={cn(
                         "h-2 w-2 rounded-full",
                         kafkaConnectionStatus === "connected"
-                          ? "bg-emerald-500"
-                          : "bg-destructive"
+                          ? "bg-[var(--status-ok)]"
+                          : "bg-[var(--status-err)]"
                       )}
                     />
                     {kafkaConnectionStatus === "connected"
@@ -1011,16 +1017,16 @@ export function SettingsDialog({
                     className={cn(
                       "flex items-center gap-2 rounded-lg px-3 py-2 text-[11px]",
                       redisConnectionStatus === "connected"
-                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                        : "bg-destructive/10 text-destructive"
+                        ? "border border-[var(--status-ok)]/30 bg-[var(--status-ok)]/10 text-[var(--status-ok)]"
+                        : "border border-[var(--status-err)]/30 bg-[var(--status-err)]/10 text-[var(--status-err)]"
                     )}
                   >
                     <span
                       className={cn(
                         "h-2 w-2 rounded-full",
                         redisConnectionStatus === "connected"
-                          ? "bg-emerald-500"
-                          : "bg-destructive"
+                          ? "bg-[var(--status-ok)]"
+                          : "bg-[var(--status-err)]"
                       )}
                     />
                     {redisConnectionStatus === "connected"
@@ -1267,6 +1273,7 @@ export function SettingsDialog({
                 </Button>
               </div>
             )}
+            </div>
           </div>
         </div>
       </div>
@@ -1302,12 +1309,12 @@ function StatCard({
   value: string;
 }) {
   return (
-    <div className="rounded-xl bg-muted/30 p-2.5">
+    <div className="hairline rounded-[var(--radius-control)] bg-[var(--elev-2)]/40 p-3">
       <div className="mb-1 flex items-center gap-1.5 text-muted-foreground">
         {icon}
-        <span className="text-[10px]">{label}</span>
+        <span className="text-[10px] uppercase tracking-wider">{label}</span>
       </div>
-      <p className="font-mono text-sm font-medium text-foreground">{value}</p>
+      <p className="mono text-[15px] font-semibold text-foreground leading-none">{value}</p>
     </div>
   );
 }
@@ -1325,19 +1332,17 @@ function ServerRow({
 }) {
   const isOnline = status === "online" || status === "listening";
   return (
-    <div className="flex items-center justify-between rounded-xl bg-muted/30 p-3">
+    <div className="hairline flex items-center justify-between rounded-[var(--radius-control)] bg-[var(--elev-2)]/40 px-3 py-2.5">
       <div className="flex items-center gap-2.5">
-        {icon}
-        <span className="text-xs font-medium text-foreground">{title}</span>
+        <span className="text-muted-foreground">{icon}</span>
+        <span className="text-[12px] font-medium">{title}</span>
       </div>
       <div className="flex items-center gap-2">
-        <code className="text-[11px] text-muted-foreground font-mono">
-          {value}
-        </code>
+        <code className="mono text-[11px] text-muted-foreground">{value}</code>
         <span
           className={cn(
-            "h-2 w-2 rounded-full",
-            isOnline ? "bg-emerald-500" : "bg-amber-500"
+            "h-1.5 w-1.5 rounded-full",
+            isOnline ? "bg-[var(--status-ok)]" : "bg-[var(--status-warn)]"
           )}
         />
       </div>

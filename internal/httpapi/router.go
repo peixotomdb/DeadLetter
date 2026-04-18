@@ -33,6 +33,7 @@ func (s *Server) buildRouter() *gin.Engine {
 	emails := router.Group("/emails")
 	{
 		emails.GET("", s.handleListEmails)
+		emails.POST("/send-test", s.handleSendTestEmail)
 		emails.GET("/:id", s.handleGetEmail)
 		emails.GET("/:id/raw", s.handleGetEmailRaw)
 	}
