@@ -15,6 +15,7 @@ import (
 	"github.com/peixotomdb/deadletter/internal/banner"
 	"github.com/peixotomdb/deadletter/internal/config"
 	"github.com/peixotomdb/deadletter/internal/events"
+	"github.com/peixotomdb/deadletter/internal/firstrun"
 	"github.com/peixotomdb/deadletter/internal/httpapi"
 	"github.com/peixotomdb/deadletter/internal/kafka"
 	redisclient "github.com/peixotomdb/deadletter/internal/redis"
@@ -309,6 +310,10 @@ func runUp(args []string) {
 	}
 
 	boot.Footer(uiURL(*httpAddr, *uiDir))
+
+	if url := uiURL(*httpAddr, *uiDir); url != "" {
+		go firstrun.OpenOnce(saver.Root, *httpAddr, url)
+	}
 
 	go func() {
 		if err := smtpServer.ListenAndServe(); err != nil {
