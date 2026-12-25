@@ -32,3 +32,8 @@ data/*
 internal/ui/dist/*
 !internal/ui/dist/.gitkeep
 /deadletter-menu
+
+# Local build output and local state (never commit)
+/deadletter
+/deadletter-config.json
+.claude/
