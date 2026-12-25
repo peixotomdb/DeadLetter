@@ -42,8 +42,10 @@ Run these before opening a PR. CI runs the same set.
 
 ```bash
 make test        # go vet, gofmt check, go test
-cd deadletter-ui && pnpm build   # the static export must still build
+cd deadletter-ui && pnpm typecheck && pnpm build   # TypeScript must typecheck and the static export must still build
 ```
+
+`make ui-check` runs the same two UI steps from the repo root.
 
 Go code is formatted with `gofmt`. UI code is TypeScript + React; keep it consistent with the surrounding files.
 
