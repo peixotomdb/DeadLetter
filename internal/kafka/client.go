@@ -483,11 +483,11 @@ func (c *Client) TailMessages(ctx context.Context, topic string, partition int) 
 
 // ConsumerGroupInfo describes a consumer group.
 type ConsumerGroupInfo struct {
-	GroupID  string              `json:"group_id"`
-	State    string              `json:"state"`
-	Members  []ConsumerMember    `json:"members"`
-	Offsets  []ConsumerOffset    `json:"offsets"`
-	TotalLag int64               `json:"total_lag"`
+	GroupID  string           `json:"group_id"`
+	State    string           `json:"state"`
+	Members  []ConsumerMember `json:"members"`
+	Offsets  []ConsumerOffset `json:"offsets"`
+	TotalLag int64            `json:"total_lag"`
 }
 
 // ConsumerMember represents a member of a consumer group.

@@ -8,12 +8,12 @@ import (
 )
 
 const (
-	barSize     = 44
-	barScale    = 4
-	barCanvas   = barSize * barScale
-	menuSize    = 32
-	menuScale   = 4
-	menuCanvas  = menuSize * menuScale
+	barSize    = 44
+	barScale   = 4
+	barCanvas  = barSize * barScale
+	menuSize   = 32
+	menuScale  = 4
+	menuCanvas = menuSize * menuScale
 )
 
 var (
