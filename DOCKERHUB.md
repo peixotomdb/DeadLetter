@@ -1,22 +1,27 @@
-# Docker Hub Copy
+# Docker Hub copy
+
+Source for the description shown at https://hub.docker.com/r/peixotomdb/deadletter.
 
 ## Short description
 
-Local message debugging with SMTP capture, web UI, Kafka, Redis, and HTTP API.
+Local-first message debugging: SMTP capture, Kafka browser, Redis pub/sub, webhook inbox. One image, web UI included.
 
 ## Overview
 
-# deadLetter
+# deadletter
 
-deadLetter is a local message debugging tool.
+deadletter is a local message debugging tool. Run it next to your app, point your SMTP, Kafka, Redis and webhook clients at it,
+and inspect everything from one web UI. Nothing leaves your machine unless you explicitly replay or forward it.
 
-It captures SMTP email safely, stores the raw message plus parsed metadata, and gives you a web UI and HTTP API to inspect everything locally. It can also connect to Kafka and Redis so you can browse topics, messages, channels, keys, and live activity from one place.
+- SMTP sink on `1025` with raw + parsed storage, HTML preview, replay and retention
+- Web UI and HTTP API on `8025`
+- Webhook catch-all at `/webhooks/*` with Standard Webhooks signature verification and replay
+- Optional Kafka (topics, messages, consumer lag, Schema Registry) and Redis (pub/sub, keys) views
+- Persistent data in `/data`
 
 ## Quick start
 
 ```bash
-docker pull peixotomdb/deadletter:latest
-
 docker run -d \
   --name deadletter \
   -p 1025:1025 \
@@ -25,12 +30,9 @@ docker run -d \
   peixotomdb/deadletter:latest
 ```
 
-Open:
+Open http://localhost:8025. Send mail to `localhost:1025`. Fire webhooks at `http://localhost:8025/webhooks/anything`.
 
-- UI and API: `http://localhost:8025`
-- SMTP sink: `localhost:1025`
-
-## Run with Kafka and Redis
+## With Kafka and Redis
 
 ```bash
 docker run -d \
@@ -44,12 +46,13 @@ docker run -d \
   peixotomdb/deadletter:latest
 ```
 
-## What you get
+## Tags
 
-- SMTP sink on `1025`
-- Web UI and HTTP API on `8025`
-- Email capture, replay, retention, and raw message inspection
-- Optional Kafka and Redis observability
-- Persistent data stored in `/data`
+- `latest`: most recent release
+- `X.Y.Z`, `X.Y`, `X`: semver tags, built from the matching git tag
+- Platforms: `linux/amd64`, `linux/arm64`. Distroless base image.
 
-deadLetter is built for local development, QA, demos, and internal debugging workflows.
+## Links
+
+- Source and docs: https://github.com/peixotomdb/deadletter
+- Releases and checksums: https://github.com/deadletter-engine/homebrew-deadletter/releases
