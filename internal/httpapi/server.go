@@ -17,52 +17,52 @@ import (
 
 // Server encapsulates the HTTP API dependencies.
 type Server struct {
-	Addr          string
-	Logger        *log.Logger
-	Saver         *storage.Saver
-	Index         *storage.Index
-	Events        *events.Bus
-	Origins       []string
-	ConfigStore   *config.Store
-	ReplayService *replay.Service
-	Retention     *retention.Manager
-	Version       string
-	DataDir       string
-	SMTPAddr      string
-	StartedAt     time.Time
-	UIRoot             string
-	UIFS               fs.FS
-	KafkaClient        *kafka.Client
-	SchemaRegistry     *kafka.SchemaRegistryClient
-	RedisClient        *redisclient.Client
-	WebhookStore       *webhook.Store
-	WebhookIndex       *webhook.Index
-	WebhookForwarder   *webhook.Forwarder
+	Addr             string
+	Logger           *log.Logger
+	Saver            *storage.Saver
+	Index            *storage.Index
+	Events           *events.Bus
+	Origins          []string
+	ConfigStore      *config.Store
+	ReplayService    *replay.Service
+	Retention        *retention.Manager
+	Version          string
+	DataDir          string
+	SMTPAddr         string
+	StartedAt        time.Time
+	UIRoot           string
+	UIFS             fs.FS
+	KafkaClient      *kafka.Client
+	SchemaRegistry   *kafka.SchemaRegistryClient
+	RedisClient      *redisclient.Client
+	WebhookStore     *webhook.Store
+	WebhookIndex     *webhook.Index
+	WebhookForwarder *webhook.Forwarder
 }
 
 // Options drives the HTTP API server configuration.
 type Options struct {
-	Addr               string
-	Logger             *log.Logger
-	Saver              *storage.Saver
-	Index              *storage.Index
-	Events             *events.Bus
-	Origins            []string
-	ConfigStore        *config.Store
-	ReplayService      *replay.Service
-	Retention          *retention.Manager
-	Version            string
-	DataDir            string
-	SMTPAddr           string
-	StartedAt          time.Time
-	UIRoot             string
-	UIFS               fs.FS
-	KafkaClient        *kafka.Client
-	SchemaRegistry     *kafka.SchemaRegistryClient
-	RedisClient        *redisclient.Client
-	WebhookStore       *webhook.Store
-	WebhookIndex       *webhook.Index
-	WebhookForwarder   *webhook.Forwarder
+	Addr             string
+	Logger           *log.Logger
+	Saver            *storage.Saver
+	Index            *storage.Index
+	Events           *events.Bus
+	Origins          []string
+	ConfigStore      *config.Store
+	ReplayService    *replay.Service
+	Retention        *retention.Manager
+	Version          string
+	DataDir          string
+	SMTPAddr         string
+	StartedAt        time.Time
+	UIRoot           string
+	UIFS             fs.FS
+	KafkaClient      *kafka.Client
+	SchemaRegistry   *kafka.SchemaRegistryClient
+	RedisClient      *redisclient.Client
+	WebhookStore     *webhook.Store
+	WebhookIndex     *webhook.Index
+	WebhookForwarder *webhook.Forwarder
 }
 
 // NewServer configures a new HTTP API server backed by the storage layer.
@@ -77,19 +77,19 @@ func NewServer(opts Options) *Server {
 	}
 
 	return &Server{
-		Addr:          addr,
-		Logger:        logger,
-		Saver:         opts.Saver,
-		Index:         opts.Index,
-		Events:        opts.Events,
-		Origins:       opts.Origins,
-		ConfigStore:   opts.ConfigStore,
-		ReplayService: opts.ReplayService,
-		Retention:     opts.Retention,
-		Version:       opts.Version,
-		DataDir:       opts.DataDir,
-		SMTPAddr:      opts.SMTPAddr,
-		StartedAt:     opts.StartedAt,
+		Addr:             addr,
+		Logger:           logger,
+		Saver:            opts.Saver,
+		Index:            opts.Index,
+		Events:           opts.Events,
+		Origins:          opts.Origins,
+		ConfigStore:      opts.ConfigStore,
+		ReplayService:    opts.ReplayService,
+		Retention:        opts.Retention,
+		Version:          opts.Version,
+		DataDir:          opts.DataDir,
+		SMTPAddr:         opts.SMTPAddr,
+		StartedAt:        opts.StartedAt,
 		UIRoot:           opts.UIRoot,
 		UIFS:             opts.UIFS,
 		KafkaClient:      opts.KafkaClient,

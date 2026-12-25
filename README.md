@@ -171,7 +171,7 @@ go build -ldflags='-s -w' -o deadletter ./cmd/deadletter
 ./deadletter up
 ```
 
-Requires **Go 1.23+**. The UI is a separate Next.js app in `deadletter-ui/` — build with `pnpm build` and point `--ui-dir` at `deadletter-ui/out`, or run the UI in dev with `pnpm dev` (port 3000).
+Requires **Go 1.23+**. The binary builds without the UI (the embedded bundle is empty on a fresh clone). The UI is a separate Next.js app in `deadletter-ui/`: `pnpm install && pnpm build`, then either point `--ui-dir` at `deadletter-ui/out`, or copy `deadletter-ui/out/*` into `internal/ui/dist/` before `go build` to embed it, as the release pipeline does. For UI development, `pnpm dev` (port 3000).
 
 ---
 
@@ -535,12 +535,12 @@ The JSON sidecar holds envelope, parsed headers, body parts with charset, size, 
 
 ## Traffic generators
 
-The repo ships a few Python helpers under the root, useful for smoke tests and demos:
+The repo ships a few Python helpers under [`examples/`](./examples), useful for smoke tests and demos:
 
-- [send_email.py](./send_email.py) — single HTML email
-- [send_email_ST.py](./send_email_ST.py) — stress-test bulk mailer
-- [send_kafka.py](./send_kafka.py) — Kafka producer with AVRO samples
-- [mailer-python/](./mailer-python) — templated campaign mailer
+- [send_email.py](./examples/send_email.py) — single HTML email
+- [send_email_ST.py](./examples/send_email_ST.py) — stress-test bulk mailer
+- [send_kafka.py](./examples/send_kafka.py) — Kafka producer with AVRO samples
+- [mailer-python/](./examples/mailer-python) — templated campaign mailer
 
 ---
 
