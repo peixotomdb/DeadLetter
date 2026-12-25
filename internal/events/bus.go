@@ -1,3 +1,6 @@
+// Package events provides the in-process event bus that fans out backend
+// notifications (email received, replay done, retention cleanup, Kafka and
+// Redis activity, webhooks) to subscribers such as the SSE endpoints.
 package events
 
 import (

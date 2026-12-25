@@ -1,3 +1,7 @@
+// Package webhook implements the webhook inbox: the catch-all capture store,
+// an in-memory index for listing and search, an optional forwarder that
+// replays requests to an upstream, and Standard Webhooks signature
+// verification.
 package webhook
 
 import (
@@ -14,19 +18,19 @@ import (
 
 // Request is the canonical representation of a captured webhook.
 type Request struct {
-	ID            string            `json:"id"`
-	ReceivedAt    time.Time         `json:"received_at"`
-	Method        string            `json:"method"`
-	Path          string            `json:"path"`
-	Query         string            `json:"query,omitempty"`
-	Headers       map[string]string `json:"headers"`
-	ContentType   string            `json:"content_type"`
-	Body          string            `json:"body"`
-	BodySizeBytes int               `json:"body_size_bytes"`
-	RemoteAddr    string            `json:"remote_addr"`
-	UserAgent     string            `json:"user_agent"`
-	State         RequestState      `json:"state"`
-	ForwardResult *ForwardResult    `json:"forward_result,omitempty"`
+	ID            string              `json:"id"`
+	ReceivedAt    time.Time           `json:"received_at"`
+	Method        string              `json:"method"`
+	Path          string              `json:"path"`
+	Query         string              `json:"query,omitempty"`
+	Headers       map[string]string   `json:"headers"`
+	ContentType   string              `json:"content_type"`
+	Body          string              `json:"body"`
+	BodySizeBytes int                 `json:"body_size_bytes"`
+	RemoteAddr    string              `json:"remote_addr"`
+	UserAgent     string              `json:"user_agent"`
+	State         RequestState        `json:"state"`
+	ForwardResult *ForwardResult      `json:"forward_result,omitempty"`
 	Verification  *VerificationResult `json:"verification,omitempty"`
 }
 

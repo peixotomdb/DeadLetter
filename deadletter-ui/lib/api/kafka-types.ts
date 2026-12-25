@@ -1,3 +1,5 @@
+// Response and request shapes for the /kafka endpoints. Mirrors the Go types
+// in internal/kafka and internal/httpapi.
 export interface KafkaConfig {
   brokers: string[]
   sasl: {

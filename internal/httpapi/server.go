@@ -1,3 +1,8 @@
+// Package httpapi exposes the HTTP API consumed by the web UI, deadletterctl
+// and the menu bar app. It is built on Gin and groups handlers by surface:
+// emails, config, Kafka, Redis, webhooks, updates and health. Live views use
+// Server-Sent Events backed by the events bus. The package also serves the
+// static UI from the embedded bundle or a directory on disk.
 package httpapi
 
 import (

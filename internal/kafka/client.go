@@ -1,3 +1,7 @@
+// Package kafka wraps segmentio/kafka-go with the operations the UI needs:
+// broker and topic metadata, topic create/delete, message browsing and
+// production, consumer-group lag and offset resets, a live tail watcher, and a
+// Confluent Schema Registry client with wire-format deserialization.
 package kafka
 
 import (

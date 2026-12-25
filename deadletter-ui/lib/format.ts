@@ -1,3 +1,5 @@
+// Small formatting helpers shared by the pages: retention windows, timestamps,
+// byte sizes, durations, SSE status labels and sender initials.
 import { formatDistanceToNow } from "date-fns"
 
 export function formatRetention(minutes?: number) {

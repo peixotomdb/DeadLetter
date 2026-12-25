@@ -1,3 +1,4 @@
+// Self-update API client: check for a newer release and apply it in place.
 import { getApiBaseUrl } from "./client"
 
 export type UpdateCheckResponse = {

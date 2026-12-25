@@ -1,3 +1,6 @@
+// Package retention runs the periodic cleanup that deletes captured emails
+// older than the configured retention window, and exposes manual cleanups
+// (policy-based or wipe-all) for the API.
 package retention
 
 import (

@@ -21,6 +21,7 @@ type Watcher struct {
 	stop    context.CancelFunc
 }
 
+// NewWatcher builds a Watcher that reads from client and publishes to bus.
 func NewWatcher(client *Client, bus *events.Bus, logger *log.Logger) *Watcher {
 	return &Watcher{
 		client:  client,
@@ -30,11 +31,14 @@ func NewWatcher(client *Client, bus *events.Bus, logger *log.Logger) *Watcher {
 	}
 }
 
+// Start begins watching topics in the background until ctx is cancelled or
+// Stop is called.
 func (w *Watcher) Start(ctx context.Context) {
 	ctx, w.stop = context.WithCancel(ctx)
 	go w.run(ctx)
 }
 
+// Stop cancels the background watcher and all per-topic readers.
 func (w *Watcher) Stop() {
 	if w.stop != nil {
 		w.stop()
