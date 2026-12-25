@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deadletter installer — curl -fsSL https://deadletter.dev/install.sh | bash
+# deadLetter installer: curl -fsSL https://deadletter.peixotomdb.com/install.sh | bash
 #
 # Downloads the latest release binary from GitHub for your OS/arch,
 # verifies the SHA256, installs to /usr/local/bin (or $DEADLETTER_PREFIX/bin),

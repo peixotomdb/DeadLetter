@@ -102,7 +102,7 @@ func runUpdate(args []string) {
 }
 
 func printHelp() {
-	fmt.Printf(`deadletter %s — %s
+	fmt.Printf(`deadLetter %s, %s
 
 Usage:
   deadletter up [flags]        start the capture server (default)
