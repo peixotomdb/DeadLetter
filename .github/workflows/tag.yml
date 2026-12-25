@@ -96,12 +96,53 @@ jobs:
   # macOS runner so goreleaser can build the CGO-enabled menu-bar binary
   # (fyne.io/systray needs Cocoa bindings). The main deadletter + deadletterctl
   # builds stay CGO=0 and cross-compile cleanly from macOS for linux targets.
-  release:
+  # The UI is built where no signing credentials exist. npm lifecycle scripts
+  # are disabled, and the static export travels to the release job as an
+  # artifact, so the job that holds id-token never runs package code.
+  ui:
     needs: tag
     if: needs.tag.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.tag.outputs.tag }}
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: deadletter-ui/pnpm-lock.yaml
+
+      - name: Build the static export
+        working-directory: deadletter-ui
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_DEADLETTER_VERSION: ${{ needs.tag.outputs.tag }}
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-dist
+          path: deadletter-ui/out
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: [tag, ui]
+    if: needs.tag.outputs.skip == 'false'
     runs-on: macos-latest
-    # id-token lets cosign sign the checksums keylessly against the
-    # GitHub Actions OIDC token.
+    # id-token lets cosign sign the checksums keylessly against the GitHub
+    # Actions OIDC token. This job runs only Go tooling, GoReleaser, cosign
+    # and syft; no npm code executes here.
     permissions:
       contents: write
       id-token: write
@@ -113,17 +154,12 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.23"
+          go-version-file: go.mod
 
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/download-artifact@v4
         with:
-          version: 9
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: pnpm
-          cache-dependency-path: deadletter-ui/pnpm-lock.yaml
+          name: ui-dist
+          path: internal/ui/dist
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
