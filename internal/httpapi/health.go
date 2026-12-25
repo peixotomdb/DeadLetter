@@ -11,21 +11,21 @@ import (
 )
 
 type healthResponse struct {
-	Version       string           `json:"version"`
-	UptimeSeconds int64            `json:"uptime_seconds"`
-	Metrics       storage.Metrics  `json:"metrics"`
-	Timeline      []string         `json:"timeline"`
-	SMTP          componentStatus  `json:"smtp"`
-	HTTP          componentStatus  `json:"http"`
-	Storage       storageStatus    `json:"storage"`
-	Replay        replayHealthInfo `json:"replay"`
-	Retention     retentionInfo    `json:"retention"`
+	Version       string            `json:"version"`
+	UptimeSeconds int64             `json:"uptime_seconds"`
+	Metrics       storage.Metrics   `json:"metrics"`
+	Timeline      []string          `json:"timeline"`
+	SMTP          componentStatus   `json:"smtp"`
+	HTTP          componentStatus   `json:"http"`
+	Storage       storageStatus     `json:"storage"`
+	Replay        replayHealthInfo  `json:"replay"`
+	Retention     retentionInfo     `json:"retention"`
 	Webhooks      webhookHealthInfo `json:"webhooks"`
 }
 
 type webhookHealthInfo struct {
-	Metrics  webhook.Metrics       `json:"metrics"`
-	Config   config.WebhookConfig  `json:"config"`
+	Metrics webhook.Metrics      `json:"metrics"`
+	Config  config.WebhookConfig `json:"config"`
 }
 
 type componentStatus struct {

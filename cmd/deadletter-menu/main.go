@@ -49,10 +49,10 @@ type emailListResp struct {
 
 type emailRecord struct {
 	Immutable struct {
-		ID         string            `json:"id"`
-		ReceivedAt time.Time         `json:"received_at"`
+		ID         string                `json:"id"`
+		ReceivedAt time.Time             `json:"received_at"`
 		Envelope   struct{ From string } `json:"envelope"`
-		Headers    map[string]string `json:"headers"`
+		Headers    map[string]string     `json:"headers"`
 	} `json:"immutable"`
 }
 
