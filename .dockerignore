@@ -30,3 +30,9 @@ Dockerfile
 *.py
 send_kafka.py
 LICENSE
+
+# Not needed in the image
+docs/
+examples/
+.github/
+Makefile
