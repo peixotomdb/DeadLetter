@@ -364,7 +364,7 @@ func (s *Store) persist() error {
 		cleanup()
 		return fmt.Errorf("close config: %w", err)
 	}
-	if err := os.Chmod(tmpPath, 0o644); err != nil {
+	if err := os.Chmod(tmpPath, 0o600); err != nil {
 		cleanup()
 		return fmt.Errorf("chmod config: %w", err)
 	}
