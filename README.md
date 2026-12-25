@@ -448,6 +448,7 @@ Global: dark/light theme, sound on new message, command palette (`⌘K`), settin
 
 ## HTTP API
 
+The full OpenAPI document is served by the running binary at `GET /openapi.yaml` and lives in [`docs/openapi.yaml`](./docs/openapi.yaml).
 Selected endpoints. Everything is JSON; nothing requires auth on a local bind.
 
 **Health & events**
