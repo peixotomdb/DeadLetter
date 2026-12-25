@@ -4,6 +4,7 @@
 package smtp
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -46,13 +47,23 @@ func (s *Server) ListenAndServe() error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
+	return s.Serve(ln)
+}
+
+// Serve accepts SMTP connections on an existing listener until it is closed.
+// It lets callers bind the port themselves, for example on 127.0.0.1:0 in
+// tests, and returns nil once the listener has been closed.
+func (s *Server) Serve(ln net.Listener) error {
 	defer ln.Close()
 
-	s.Logger.Printf("deadletter smtp listening on %s", s.Addr)
+	s.Logger.Printf("deadletter smtp listening on %s", ln.Addr())
 
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
 			s.Logger.Printf("accept error: %v", err)
 			continue
 		}
