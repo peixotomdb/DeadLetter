@@ -57,6 +57,7 @@ jobs:
           cache-dependency-path: deadletter-ui/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
       - run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
