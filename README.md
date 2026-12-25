@@ -14,7 +14,7 @@
   <a href="https://github.com/deadletter-engine/homebrew-deadletter/releases"><img alt="Release" src="https://img.shields.io/github/v/release/deadletter-engine/homebrew-deadletter?color=blueviolet&label=release"></a>
   <a href="https://hub.docker.com/r/peixotomdb/deadletter"><img alt="Docker" src="https://img.shields.io/docker/pulls/peixotomdb/deadletter?color=2496ED&logo=docker&logoColor=white"></a>
   <a href="https://github.com/peixotomdb/deadletter/actions/workflows/go.yml"><img alt="CI" src="https://github.com/peixotomdb/deadletter/actions/workflows/go.yml/badge.svg"></a>
-  <img alt="Go" src="https://img.shields.io/badge/go-1.24%2B-00ADD8?logo=go&logoColor=white">
+  <img alt="Go" src="https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go&logoColor=white">
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green"></a>
 </p>
 
@@ -153,7 +153,7 @@ Images are multi-arch (`linux/amd64`, `linux/arm64`) and distroless. See [DOCKER
 
 ### From source
 
-Requires **Go 1.24+**. The UI needs **Node 20+** and **pnpm 9+**.
+Requires **Go 1.26+**. The UI needs **Node 20+** and **pnpm 9+**.
 
 ```bash
 git clone https://github.com/peixotomdb/deadletter
