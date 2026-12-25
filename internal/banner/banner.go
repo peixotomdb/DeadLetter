@@ -66,13 +66,13 @@ func colorEnabled() bool {
 // Header prints the brand line. Example: "deadletter v1.2.0 · Where Messages Go to Rest".
 func (p *Printer) Header(version, tagline string) {
 	if p.color {
-		fmt.Fprintf(p.w, "%s📮 deadletter%s %s%s%s %s· %s%s\n",
+		fmt.Fprintf(p.w, "%s📮 deadLetter%s %s%s%s %s· %s%s\n",
 			colorBold, colorReset,
 			colorCyan, version, colorReset,
 			colorGrey, tagline, colorReset)
 		return
 	}
-	fmt.Fprintf(p.w, "deadletter %s · %s\n", version, tagline)
+	fmt.Fprintf(p.w, "deadLetter %s · %s\n", version, tagline)
 }
 
 // Line prints a single bullet line.
