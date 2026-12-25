@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import base64
+import os
 import datetime
 import csv
 import random
@@ -12,8 +13,8 @@ from pathlib import Path
 # ==========================
 # CONFIG
 # ==========================
-SMTP_HOST = "127.0.0.1"
-SMTP_PORT = 1025
+SMTP_HOST = os.environ.get("SMTP_HOST", "127.0.0.1")
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "1025"))
 
 TOTAL_EMAILS = 128
 MAX_WORKERS = 20
@@ -21,7 +22,7 @@ EMAILS_PER_WORKER = 10
 
 BASE_DIR = Path(__file__).parent
 TEMPLATE_DIR = BASE_DIR / "templates"
-LOGO_PATH = BASE_DIR.parent / "deadletter-ui" / "public" / "WhiteBackgroundLogo.jpg"
+LOGO_PATH = BASE_DIR.parent.parent / "deadletter-ui" / "public" / "WhiteBackgroundLogo.jpg"
 
 # ==========================
 # EMAIL TYPES (SUBJECT -> TEMPLATE)
