@@ -802,7 +802,6 @@ export function SettingsDialog({
                       </SelectTrigger>
                       <SelectContent
                         onPointerDownOutside={(e) => e.preventDefault()}
-                        onInteractOutside={(e) => e.preventDefault()}
                       >
                         <SelectItem value="minutes">minutes</SelectItem>
                         <SelectItem value="hours">hours</SelectItem>
@@ -915,7 +914,6 @@ export function SettingsDialog({
                           </SelectTrigger>
                           <SelectContent
                             onPointerDownOutside={(e) => e.preventDefault()}
-                            onInteractOutside={(e) => e.preventDefault()}
                           >
                             <SelectItem value="PLAIN">PLAIN</SelectItem>
                             <SelectItem value="SCRAM-SHA-256">SCRAM-SHA-256</SelectItem>

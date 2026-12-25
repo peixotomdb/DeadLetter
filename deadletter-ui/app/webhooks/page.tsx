@@ -466,9 +466,13 @@ export default function WebhooksPage() {
                             </code>
                             {req.verification && (
                             req.verification.valid ? (
-                              <ShieldCheck className="h-3 w-3 text-emerald-500 shrink-0" title="Signature valid" />
+                              <ShieldCheck className="h-3 w-3 text-emerald-500 shrink-0">
+                                <title>Signature valid</title>
+                              </ShieldCheck>
                             ) : (
-                              <ShieldX className="h-3 w-3 text-rose-500 shrink-0" title={req.verification.error || "Signature invalid"} />
+                              <ShieldX className="h-3 w-3 text-rose-500 shrink-0">
+                                <title>{req.verification.error || "Signature invalid"}</title>
+                              </ShieldX>
                             )
                           )}
                           {req.forward_result &&
