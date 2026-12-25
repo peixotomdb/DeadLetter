@@ -1,0 +1,2746 @@
+openapi: 3.1.0
+info:
+  title: deadletter API
+  version: 3.9.0
+  summary: HTTP API of the deadletter local SMTP, Kafka, Redis and webhook sink.
+  description: |
+    deadletter is a local developer tool. It captures SMTP email, Kafka
+    messages, Redis pub/sub traffic and incoming webhooks, and exposes them
+    through this JSON API and the embedded web UI.
+
+    There is no authentication. The server is meant to be bound to localhost
+    on a developer machine. Do not expose it to a network you do not trust.
+
+    All responses are JSON unless stated otherwise. Errors use the `Error`
+    schema, a JSON object with a single `error` string. The streaming
+    endpoints (`/events`, `/kafka/topics/{name}/tail`, `/redis/subscribe`,
+    `/redis/subscribe/{channel}` and `/webhook/events`) answer with
+    `text/event-stream` and keep the connection open until the client goes
+    away.
+
+    Endpoints that depend on an optional module (Kafka, Schema Registry,
+    Redis, webhooks, replay, retention) answer `503` when that module is not
+    configured in the running process.
+  license:
+    name: MIT
+    identifier: MIT
+  contact:
+    name: deadletter
+    url: https://github.com/peixotomdb/deadletter
+
+servers:
+  - url: http://localhost:8025
+    description: Default local bind (change with --http)
+
+security: []
+
+tags:
+  - name: health
+    description: Liveness, version, metrics and the global event stream.
+  - name: emails
+    description: Captured SMTP emails.
+  - name: replay
+    description: Re-send a captured email through the configured SMTP target.
+  - name: retention
+    description: Delete captured emails on demand.
+  - name: config
+    description: Replay and retention settings.
+  - name: kafka
+    description: Kafka cluster browsing, producing, consumer groups and Schema Registry.
+  - name: redis
+    description: Redis server info, pub/sub and key browsing.
+  - name: webhooks
+    description: Webhook capture, inspection, replay, settings and the catch-all receiver.
+  - name: update
+    description: Self update against the latest GitHub release.
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Health, version, uptime and capture metrics
+      description: |
+        Reports the running version, uptime, listener addresses, email
+        metrics, the recent timeline, and the current replay, retention and
+        webhook settings. The webhook block never includes the verification
+        secret or the forward target URL.
+      responses:
+        "200":
+          description: Health report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /openapi.yaml:
+    get:
+      tags: [health]
+      operationId: getOpenAPI
+      summary: This document
+      description: Returns the OpenAPI document embedded in the binary.
+      responses:
+        "200":
+          description: The OpenAPI 3.1 document.
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /events:
+    get:
+      tags: [health]
+      operationId: streamEvents
+      summary: Global event stream (SSE)
+      description: |
+        Streams every event published on the in-process bus as Server-Sent
+        Events. Each message is a single `data:` line holding an `Event`
+        JSON object (`type`, `timestamp`, `payload`). No `event:` field is
+        set, so EventSource clients receive every event through `onmessage`.
+
+        Event types and their payload keys:
+
+        | type | payload keys |
+        | --- | --- |
+        | `email.received` | `id`, `from`, `subject`, `repeated` |
+        | `replay.started` | `id`, `destination` |
+        | `replay.completed` | `id`, `destination`, `duration_ms` |
+        | `replay.failed` | `id`, `destination`, `error` |
+        | `retention.cleanup` | `scope`, `retention_minutes`, `deleted`, `freed_bytes`, `ids` |
+        | `kafka.topic.created` | `name` |
+        | `kafka.topic.deleted` | `name` |
+        | `kafka.message.produced` | `topic`, `key` |
+        | `kafka.message.received` | `topic`, `key`, `partition`, `offset` |
+        | `kafka.offsets.reset` | `group_id`, `topic`, `to` |
+        | `webhook.received` | `id`, `method`, `path`, `source` |
+        | `webhook.cleanup` | `deleted` |
+        | `webhook.replay.started` | `id`, `url` |
+        | `webhook.replay.completed` | `id`, `url`, `status_code`, `duration_ms` |
+        | `webhook.replay.failed` | `id`, `url`, `error` |
+      responses:
+        "200":
+          description: Open event stream.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-cache
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/Event"
+                description: "One JSON object per `data:` line, separated by blank lines."
+              example:
+                type: email.received
+                timestamp: "2026-04-18T14:02:18Z"
+                payload:
+                  id: 2026-04-18/14-02-18-123456789
+                  from: noreply@acme.test
+                  subject: Welcome
+                  repeated: false
+
+        "404":
+          description: The event bus is not configured. Empty body.
+        "500":
+          description: The response writer does not support streaming. Empty body.
+
+  /emails:
+    get:
+      tags: [emails]
+      operationId: listEmails
+      summary: List captured emails
+      description: |
+        Returns every indexed email, newest first, without the parsed body.
+        The `parsed` field is present but empty (`headers` and `bodies` are
+        `null`). When the request carries `Accept: text/html` the embedded
+        UI is served instead of JSON.
+      responses:
+        "200":
+          description: Email list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailListResponse"
+
+  /emails/send-test:
+    post:
+      tags: [emails]
+      operationId: sendTestEmail
+      summary: Send a synthetic email to the local SMTP sink
+      description: |
+        Builds a MIME message from a built-in template and any overrides in
+        the body, then delivers it over SMTP to this server's own SMTP
+        listener. Every field is optional; an empty object sends the default
+        template.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendTestRequest"
+      responses:
+        "200":
+          description: Delivered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendTestResponse"
+        "400":
+          description: Body is not valid JSON. Only `error` is set, prefixed with `invalid body:`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendTestResponse"
+        "502":
+          description: SMTP delivery failed. `ok` is false and `error` holds the reason.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendTestResponse"
+
+  /emails/{id}:
+    parameters:
+      - $ref: "#/components/parameters/EmailID"
+    get:
+      tags: [emails]
+      operationId: getEmail
+      summary: Get one email with its parsed body
+      responses:
+        "200":
+          description: The email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmailResponse"
+        "404":
+          description: No email with that id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /emails/{id}/raw:
+    parameters:
+      - $ref: "#/components/parameters/EmailID"
+    get:
+      tags: [emails]
+      operationId: getEmailRaw
+      summary: Get the raw RFC 5322 message
+      responses:
+        "200":
+          description: The stored `.eml` bytes.
+          content:
+            message/rfc822:
+              schema:
+                type: string
+        "404":
+          description: No email with that id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: The raw file could not be read. `error` is the HTTP status text.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /config/replay:
+    get:
+      tags: [config]
+      operationId: getReplayConfig
+      summary: Get the SMTP replay target settings
+      responses:
+        "200":
+          description: Current replay settings (defaults when no config store is attached).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [config]
+                properties:
+                  config:
+                    $ref: "#/components/schemas/ReplayConfig"
+    put:
+      tags: [config]
+      operationId: updateReplayConfig
+      summary: Update the SMTP replay target settings
+      description: |
+        Partial update. Fields that are omitted, empty strings or `0` keep
+        their current value; `enabled` is applied only when present.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplayConfigUpdate"
+      responses:
+        "200":
+          description: Persisted settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [config]
+                properties:
+                  config:
+                    $ref: "#/components/schemas/ReplayConfig"
+        "400":
+          description: Invalid JSON or validation failure (empty host or helo, port out of range, timeout not positive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: No config store is attached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /config/retention:
+    get:
+      tags: [config]
+      operationId: getRetentionConfig
+      summary: Get the retention window
+      responses:
+        "200":
+          description: Current retention settings (defaults when no config store is attached).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [config]
+                properties:
+                  config:
+                    $ref: "#/components/schemas/RetentionConfig"
+    put:
+      tags: [config]
+      operationId: updateRetentionConfig
+      summary: Update the retention window
+      description: |
+        Send `minutes`, or `days` as a convenience. `minutes` wins when both
+        are positive. The stored value is always expressed in minutes and is
+        capped at 365 days.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetentionConfigUpdate"
+      responses:
+        "200":
+          description: Persisted settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [config]
+                properties:
+                  config:
+                    $ref: "#/components/schemas/RetentionConfig"
+        "400":
+          description: Invalid JSON, neither field positive, or the window exceeds 365 days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: No config store is attached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /replay:
+    post:
+      tags: [replay]
+      operationId: replayEmail
+      summary: Re-send a captured email to the replay target
+      description: |
+        Reads the stored raw message and delivers it over SMTP to the host
+        and port in the replay settings. Replay must be enabled in
+        `/config/replay`. On success the email's `replay_count` and
+        `last_replayed` are updated.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplayRequest"
+      responses:
+        "200":
+          description: Replay completed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/ReplayResult"
+        "400":
+          description: Missing id, replay disabled, unknown email, or SMTP failure. `error` holds the reason.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Replay service is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /retention/cleanup:
+    post:
+      tags: [retention]
+      operationId: runCleanup
+      summary: Delete emails older than the retention window
+      parameters:
+        - name: scope
+          in: query
+          required: false
+          description: |
+            `retention` deletes emails older than the configured window.
+            `all` deletes every email. Any other value falls back to
+            `retention`.
+          schema:
+            type: string
+            enum: [retention, all]
+            default: retention
+      responses:
+        "200":
+          description: Cleanup summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupResponse"
+        "500":
+          description: Cleanup failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Retention manager is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /retention/cleanup/all:
+    post:
+      tags: [retention]
+      operationId: runCleanupAll
+      summary: Delete every captured email
+      responses:
+        "200":
+          description: Cleanup summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupResponse"
+        "500":
+          description: Cleanup failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Retention manager is not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /update/check:
+    get:
+      tags: [update]
+      operationId: updateCheck
+      summary: Compare the running version with the latest release
+      responses:
+        "200":
+          description: Version comparison.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateCheckResponse"
+        "502":
+          description: The latest release could not be fetched from GitHub.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /update/apply:
+    post:
+      tags: [update]
+      operationId: updateApply
+      summary: Download and install the latest release in place
+      description: |
+        Same as `deadletter update`. Only one update runs at a time. When the
+        running version already matches the latest release nothing is
+        downloaded and `restart_required` is false.
+      responses:
+        "200":
+          description: Update finished or nothing to do.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateApplyResponse"
+        "409":
+          description: Another update is already in progress.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: The update failed part way. Includes the updater log.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error, log]
+                properties:
+                  error:
+                    type: string
+                  log:
+                    type: string
+        "502":
+          description: The latest release could not be fetched from GitHub.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /kafka/config:
+    get:
+      tags: [kafka]
+      operationId: getKafkaConfig
+      summary: Get Kafka settings and connectivity
+      responses:
+        "200":
+          description: "Settings and whether the cluster answered a ping. Defaults with `connected: false` when no client is configured."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KafkaConfigResponse"
+    put:
+      tags: [kafka]
+      operationId: updateKafkaConfig
+      summary: Replace Kafka settings and reconnect
+      description: Full replacement. At least one broker is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KafkaClusterConfig"
+      responses:
+        "200":
+          description: Settings as stored plus the result of a ping.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KafkaConfigResponse"
+        "400":
+          description: Invalid JSON or no brokers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /kafka/brokers:
+    get:
+      tags: [kafka]
+      operationId: listKafkaBrokers
+      summary: List cluster brokers
+      responses:
+        "200":
+          description: Brokers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [brokers]
+                properties:
+                  brokers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KafkaBrokerInfo"
+        "502":
+          $ref: "#/components/responses/KafkaUpstreamError"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+
+  /kafka/topics:
+    get:
+      tags: [kafka]
+      operationId: listKafkaTopics
+      summary: List topics with partition and message counts
+      responses:
+        "200":
+          description: Topics.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [topics]
+                properties:
+                  topics:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KafkaTopicListItem"
+        "502":
+          $ref: "#/components/responses/KafkaUpstreamError"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+    post:
+      tags: [kafka]
+      operationId: createKafkaTopic
+      summary: Create a topic
+      description: "`partitions` and `replication_factor` default to 1 when missing or not positive."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KafkaCreateTopicRequest"
+      responses:
+        "201":
+          description: Topic created. Publishes `kafka.topic.created`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created]
+                properties:
+                  created:
+                    type: string
+                    description: Topic name.
+        "400":
+          description: Invalid JSON or missing name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          $ref: "#/components/responses/KafkaUpstreamError"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+
+  /kafka/topics/{name}:
+    parameters:
+      - $ref: "#/components/parameters/KafkaTopicName"
+    get:
+      tags: [kafka]
+      operationId: getKafkaTopic
+      summary: Get one topic with partition details and offsets
+      responses:
+        "200":
+          description: Topic detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KafkaTopicDetailResponse"
+        "404":
+          description: Topic not found or the topic list could not be fetched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+    delete:
+      tags: [kafka]
+      operationId: deleteKafkaTopic
+      summary: Delete a topic
+      responses:
+        "200":
+          description: Topic deleted. Publishes `kafka.topic.deleted`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: string
+                    description: Topic name.
+        "502":
+          $ref: "#/components/responses/KafkaUpstreamError"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+
+  /kafka/topics/{name}/messages:
+    parameters:
+      - $ref: "#/components/parameters/KafkaTopicName"
+    get:
+      tags: [kafka]
+      operationId: browseKafkaMessages
+      summary: Read a page of messages from one partition
+      parameters:
+        - name: partition
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - name: offset
+          in: query
+          required: false
+          description: Start offset. `-1` returns the latest `limit` messages, `-2` starts at the earliest offset, any other value starts there.
+          schema:
+            type: integer
+            format: int64
+            default: -1
+        - name: limit
+          in: query
+          required: false
+          description: Maximum messages to return. Values below 1 become 50, values above 500 become 500.
+          schema:
+            type: integer
+            default: 50
+        - name: search
+          in: query
+          required: false
+          description: Case-insensitive substring filter applied to the message key and value.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Messages, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages, count]
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KafkaMessageRecord"
+                  count:
+                    type: integer
+        "502":
+          $ref: "#/components/responses/KafkaUpstreamError"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+    post:
+      tags: [kafka]
+      operationId: produceKafkaMessage
+      summary: Produce a message
+      description: The topic in the path is used when the body has no `topic`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KafkaProduceRequest"
+      responses:
+        "201":
+          description: Message written. Publishes `kafka.message.produced`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [produced, topic]
+                properties:
+                  produced:
+                    type: boolean
+                    const: true
+                  topic:
+                    type: string
+        "400":
+          description: Invalid JSON or no topic.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          $ref: "#/components/responses/KafkaUpstreamError"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+
+  /kafka/topics/{name}/tail:
+    parameters:
+      - $ref: "#/components/parameters/KafkaTopicName"
+    get:
+      tags: [kafka]
+      operationId: tailKafkaMessages
+      summary: Live tail of one partition (SSE)
+      description: |
+        Streams new messages for the partition as they arrive. Each message
+        is a `data:` line with a `KafkaMessageRecord` JSON object. No
+        `event:` field is set.
+      parameters:
+        - name: partition
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Open message stream.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/KafkaMessageRecord"
+                description: "One JSON object per `data:` line, separated by blank lines."
+        "500":
+          description: The response writer does not support streaming.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+
+  /kafka/consumers:
+    get:
+      tags: [kafka]
+      operationId: listKafkaConsumerGroups
+      summary: List consumer groups with total lag
+      responses:
+        "200":
+          description: Consumer groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [groups]
+                properties:
+                  groups:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KafkaConsumerGroupInfo"
+        "502":
+          $ref: "#/components/responses/KafkaUpstreamError"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+
+  /kafka/consumers/{groupId}:
+    parameters:
+      - $ref: "#/components/parameters/KafkaGroupID"
+    get:
+      tags: [kafka]
+      operationId: getKafkaConsumerGroup
+      summary: Get one consumer group with members and offsets
+      responses:
+        "200":
+          description: Consumer group detail.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [group]
+                properties:
+                  group:
+                    $ref: "#/components/schemas/KafkaConsumerGroupInfo"
+        "404":
+          description: Group not found or describe failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+
+  /kafka/consumers/{groupId}/reset:
+    parameters:
+      - $ref: "#/components/parameters/KafkaGroupID"
+    post:
+      tags: [kafka]
+      operationId: resetKafkaConsumerOffsets
+      summary: Reset a group's offsets on a topic
+      description: The group id always comes from the path; a `group_id` in the body is ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KafkaResetOffsetsRequest"
+      responses:
+        "200":
+          description: Offsets reset. Publishes `kafka.offsets.reset`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reset, group_id, topic, to]
+                properties:
+                  reset:
+                    type: boolean
+                    const: true
+                  group_id:
+                    type: string
+                  topic:
+                    type: string
+                  to:
+                    type: string
+        "400":
+          description: Invalid JSON.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          $ref: "#/components/responses/KafkaUpstreamError"
+        "503":
+          $ref: "#/components/responses/KafkaNotConfigured"
+
+  /kafka/schemas:
+    get:
+      tags: [kafka]
+      operationId: listKafkaSchemas
+      summary: List Schema Registry subjects
+      responses:
+        "200":
+          description: Subjects with their versions and latest schema.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subjects]
+                properties:
+                  subjects:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/KafkaSubjectInfo"
+        "502":
+          $ref: "#/components/responses/SchemaRegistryUpstreamError"
+        "503":
+          $ref: "#/components/responses/SchemaRegistryNotConfigured"
+
+  /kafka/schemas/{subject}:
+    parameters:
+      - $ref: "#/components/parameters/KafkaSubject"
+    get:
+      tags: [kafka]
+      operationId: getKafkaSchema
+      summary: Get one schema version of a subject
+      parameters:
+        - name: version
+          in: query
+          required: false
+          description: Version number or `latest`.
+          schema:
+            type: string
+            default: latest
+      responses:
+        "200":
+          description: Schema version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schema]
+                properties:
+                  schema:
+                    $ref: "#/components/schemas/KafkaSchemaVersion"
+        "404":
+          description: Subject or version not found, or the registry call failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/SchemaRegistryNotConfigured"
+    post:
+      tags: [kafka]
+      operationId: registerKafkaSchema
+      summary: Register a new schema version under a subject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KafkaRegisterSchemaRequest"
+      responses:
+        "201":
+          description: Registered schema version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schema]
+                properties:
+                  schema:
+                    $ref: "#/components/schemas/KafkaSchemaVersion"
+        "400":
+          description: Invalid JSON.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          $ref: "#/components/responses/SchemaRegistryUpstreamError"
+        "503":
+          $ref: "#/components/responses/SchemaRegistryNotConfigured"
+    delete:
+      tags: [kafka]
+      operationId: deleteKafkaSchema
+      summary: Delete a subject from the registry
+      responses:
+        "200":
+          description: Subject deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: string
+                    description: Subject name.
+        "502":
+          $ref: "#/components/responses/SchemaRegistryUpstreamError"
+        "503":
+          $ref: "#/components/responses/SchemaRegistryNotConfigured"
+
+  /kafka/deserialize:
+    post:
+      tags: [kafka]
+      operationId: deserializeKafkaMessage
+      summary: Decode a Confluent wire-format payload
+      description: |
+        Decodes a base64 message value that starts with the Confluent magic
+        byte and schema id, using the configured Schema Registry or the one
+        given in `schema_registry_url`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KafkaDeserializeRequest"
+      responses:
+        "200":
+          description: Decoded payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KafkaDeserializeResult"
+        "400":
+          description: Invalid JSON, missing value, or value is not base64.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The bytes could not be decoded with the schema found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/SchemaRegistryNotConfigured"
+
+  /redis/config:
+    get:
+      tags: [redis]
+      operationId: getRedisConfig
+      summary: Get Redis settings and connectivity
+      responses:
+        "200":
+          description: "Settings and whether the server answered a ping. Defaults with `connected: false` when no client is configured."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedisConfigResponse"
+    put:
+      tags: [redis]
+      operationId: updateRedisConfig
+      summary: Replace Redis settings and reconnect
+      description: Full replacement. `addr` is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedisConfig"
+      responses:
+        "200":
+          description: Settings as stored plus the result of a ping.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RedisConfigResponse"
+        "400":
+          description: Invalid JSON or missing addr.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /redis/info:
+    get:
+      tags: [redis]
+      operationId: getRedisInfo
+      summary: Server info and key count
+      responses:
+        "200":
+          description: Server info. `keys` is the DBSIZE of the selected database (0 when the call fails).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [info, keys]
+                properties:
+                  info:
+                    $ref: "#/components/schemas/RedisServerInfo"
+                  keys:
+                    type: integer
+                    format: int64
+        "502":
+          $ref: "#/components/responses/RedisUpstreamError"
+        "503":
+          $ref: "#/components/responses/RedisNotConfigured"
+
+  /redis/channels:
+    get:
+      tags: [redis]
+      operationId: listRedisChannels
+      summary: List active pub/sub channels
+      parameters:
+        - $ref: "#/components/parameters/RedisPattern"
+      responses:
+        "200":
+          description: Channels with subscriber counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channels]
+                properties:
+                  channels:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RedisChannelInfo"
+        "502":
+          $ref: "#/components/responses/RedisUpstreamError"
+        "503":
+          $ref: "#/components/responses/RedisNotConfigured"
+
+  /redis/publish:
+    post:
+      tags: [redis]
+      operationId: publishRedisMessage
+      summary: Publish a message to a channel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedisPublishRequest"
+      responses:
+        "200":
+          description: Published.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [published, channel, receivers]
+                properties:
+                  published:
+                    type: boolean
+                    const: true
+                  channel:
+                    type: string
+                  receivers:
+                    type: integer
+                    format: int64
+                    description: Number of subscribers that received the message.
+        "400":
+          description: Invalid JSON or missing channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          $ref: "#/components/responses/RedisUpstreamError"
+        "503":
+          $ref: "#/components/responses/RedisNotConfigured"
+
+  /redis/subscribe:
+    get:
+      tags: [redis]
+      operationId: subscribeRedisPattern
+      summary: Subscribe to every channel matching a pattern (SSE)
+      description: |
+        PSUBSCRIBE on the pattern. Each message is a `data:` line with a
+        `RedisChannelMessage` JSON object; `pattern` is set on every message.
+        No `event:` field is set.
+      parameters:
+        - $ref: "#/components/parameters/RedisPattern"
+      responses:
+        "200":
+          description: Open message stream.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/RedisChannelMessage"
+                description: "One JSON object per `data:` line, separated by blank lines."
+        "500":
+          description: The response writer does not support streaming.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/RedisNotConfigured"
+
+  /redis/subscribe/{channel}:
+    parameters:
+      - name: channel
+        in: path
+        required: true
+        description: Channel name.
+        schema:
+          type: string
+    get:
+      tags: [redis]
+      operationId: subscribeRedisChannel
+      summary: Subscribe to one channel (SSE)
+      description: |
+        SUBSCRIBE on the channel. Each message is a `data:` line with a
+        `RedisChannelMessage` JSON object. No `event:` field is set.
+      responses:
+        "200":
+          description: Open message stream.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/RedisChannelMessage"
+                description: "One JSON object per `data:` line, separated by blank lines."
+        "400":
+          description: Empty channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: The response writer does not support streaming.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/RedisNotConfigured"
+
+  /redis/keys:
+    get:
+      tags: [redis]
+      operationId: listRedisKeys
+      summary: Scan keys matching a pattern
+      parameters:
+        - $ref: "#/components/parameters/RedisPattern"
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of keys to return.
+          schema:
+            type: integer
+            format: int64
+            default: 100
+      responses:
+        "200":
+          description: Key names.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys, count]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: string
+                  count:
+                    type: integer
+        "502":
+          $ref: "#/components/responses/RedisUpstreamError"
+        "503":
+          $ref: "#/components/responses/RedisNotConfigured"
+
+  /redis/databases:
+    get:
+      tags: [redis]
+      operationId: listRedisDatabases
+      summary: List databases with key counts
+      responses:
+        "200":
+          description: Databases reported by INFO keyspace.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [databases]
+                properties:
+                  databases:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RedisDBInfo"
+        "502":
+          $ref: "#/components/responses/RedisUpstreamError"
+        "503":
+          $ref: "#/components/responses/RedisNotConfigured"
+
+  /webhook/requests:
+    get:
+      tags: [webhooks]
+      operationId: listWebhooks
+      summary: List captured webhooks
+      parameters:
+        - name: method
+          in: query
+          required: false
+          description: Keep only requests with this HTTP method (case-insensitive).
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: false
+          description: Keep only requests whose path contains this substring.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Captured requests, newest first. `items` is `null` when nothing matches.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type:
+                      - array
+                      - "null"
+                    items:
+                      $ref: "#/components/schemas/WebhookRequest"
+                  total:
+                    type: integer
+        "503":
+          $ref: "#/components/responses/WebhookNotConfigured"
+
+  /webhook/requests/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Webhook capture id, for example `wh-140301-1713448981987654321`.
+        schema:
+          type: string
+    get:
+      tags: [webhooks]
+      operationId: getWebhook
+      summary: Get one captured webhook
+      responses:
+        "200":
+          description: The captured request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [item]
+                properties:
+                  item:
+                    $ref: "#/components/schemas/WebhookRequest"
+        "404":
+          description: No webhook with that id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/WebhookNotConfigured"
+
+  /webhook/replay:
+    post:
+      tags: [webhooks]
+      operationId: replayWebhook
+      summary: Re-send a captured webhook to a URL
+      description: |
+        Replays the stored method, headers and body to `url` with a 30
+        second timeout. A failed delivery is still a `200` with
+        `success: false`; the HTTP status of the target is in
+        `status_code`. Publishes `webhook.replay.started` and then
+        `webhook.replay.completed` or `webhook.replay.failed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookReplayRequest"
+      responses:
+        "200":
+          description: Replay attempted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result]
+                properties:
+                  result:
+                    $ref: "#/components/schemas/WebhookReplayResult"
+        "400":
+          description: Invalid JSON, missing id or url, or unknown webhook id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/WebhookNotConfigured"
+
+  /webhook/config:
+    get:
+      tags: [webhooks]
+      operationId: getWebhookConfig
+      summary: Get webhook settings and metrics
+      responses:
+        "200":
+          description: Settings and capture metrics. `metrics` is absent when no config store is attached.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [config]
+                properties:
+                  config:
+                    $ref: "#/components/schemas/WebhookConfig"
+                  metrics:
+                    $ref: "#/components/schemas/WebhookMetrics"
+    put:
+      tags: [webhooks]
+      operationId: updateWebhookConfig
+      summary: Replace webhook settings
+      description: |
+        Full replacement. Out-of-range `response.status_code` becomes 200,
+        non-positive `forward.timeout_seconds` becomes 30 and non-positive
+        `forward.retry_delay_ms` becomes 1000.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookConfig"
+      responses:
+        "200":
+          description: Persisted settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [config]
+                properties:
+                  config:
+                    $ref: "#/components/schemas/WebhookConfig"
+        "400":
+          description: Invalid JSON or persist failure.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: No config store is attached.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /webhook/cleanup:
+    post:
+      tags: [webhooks]
+      operationId: cleanupWebhooks
+      summary: Delete every captured webhook
+      responses:
+        "200":
+          description: Deleted. Publishes `webhook.cleanup`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: integer
+                    description: Number of captures removed.
+        "500":
+          description: Deletion failed. `error` is the HTTP status text.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/WebhookNotConfigured"
+
+  /webhook/events:
+    get:
+      tags: [webhooks]
+      operationId: streamWebhookEvents
+      summary: Webhook event stream (SSE)
+      description: |
+        Same format as `/events` but only events whose type starts with
+        `webhook.` are forwarded: `webhook.received`, `webhook.cleanup`,
+        `webhook.replay.started`, `webhook.replay.completed` and
+        `webhook.replay.failed`. See `/events` for the payload keys.
+      responses:
+        "200":
+          description: Open event stream.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/Event"
+                description: "One JSON object per `data:` line, separated by blank lines."
+        "404":
+          description: The event bus is not configured. Empty body.
+        "500":
+          description: The response writer does not support streaming. Empty body.
+
+  /webhooks/{path}:
+    parameters:
+      - name: path
+        in: path
+        required: true
+        description: |
+          Any path. Everything after `/webhooks` is stored as the capture's
+          `path`, including nested segments such as `stripe/invoice`.
+        schema:
+          type: string
+    get:
+      tags: [webhooks]
+      operationId: captureWebhookGet
+      summary: Catch-all webhook receiver (GET)
+      description: |
+        A bare `GET /webhooks` or `GET /webhooks/` serves the UI page and
+        is never captured. Requests with a `_rsc` query, an `Rsc` header or
+        a `/__next.` segment serve UI assets. Every other GET is captured
+        like any other method.
+      responses:
+        "default":
+          $ref: "#/components/responses/WebhookCaptured"
+        "400":
+          $ref: "#/components/responses/WebhookBodyUnreadable"
+        "500":
+          $ref: "#/components/responses/WebhookStoreFailed"
+        "503":
+          $ref: "#/components/responses/WebhookNotConfigured"
+    post:
+      tags: [webhooks]
+      operationId: captureWebhookPost
+      summary: Catch-all webhook receiver (POST)
+      description: Captures the request and answers with the configured response.
+      requestBody:
+        $ref: "#/components/requestBodies/WebhookPayload"
+      responses:
+        "default":
+          $ref: "#/components/responses/WebhookCaptured"
+        "400":
+          $ref: "#/components/responses/WebhookBodyUnreadable"
+        "500":
+          $ref: "#/components/responses/WebhookStoreFailed"
+        "503":
+          $ref: "#/components/responses/WebhookNotConfigured"
+    put:
+      tags: [webhooks]
+      operationId: captureWebhookPut
+      summary: Catch-all webhook receiver (PUT)
+      description: Captures the request and answers with the configured response.
+      requestBody:
+        $ref: "#/components/requestBodies/WebhookPayload"
+      responses:
+        "default":
+          $ref: "#/components/responses/WebhookCaptured"
+        "400":
+          $ref: "#/components/responses/WebhookBodyUnreadable"
+        "500":
+          $ref: "#/components/responses/WebhookStoreFailed"
+        "503":
+          $ref: "#/components/responses/WebhookNotConfigured"
+    patch:
+      tags: [webhooks]
+      operationId: captureWebhookPatch
+      summary: Catch-all webhook receiver (PATCH)
+      description: Captures the request and answers with the configured response.
+      requestBody:
+        $ref: "#/components/requestBodies/WebhookPayload"
+      responses:
+        "default":
+          $ref: "#/components/responses/WebhookCaptured"
+        "400":
+          $ref: "#/components/responses/WebhookBodyUnreadable"
+        "500":
+          $ref: "#/components/responses/WebhookStoreFailed"
+        "503":
+          $ref: "#/components/responses/WebhookNotConfigured"
+    delete:
+      tags: [webhooks]
+      operationId: captureWebhookDelete
+      summary: Catch-all webhook receiver (DELETE)
+      description: Captures the request and answers with the configured response.
+      responses:
+        "default":
+          $ref: "#/components/responses/WebhookCaptured"
+        "400":
+          $ref: "#/components/responses/WebhookBodyUnreadable"
+        "500":
+          $ref: "#/components/responses/WebhookStoreFailed"
+        "503":
+          $ref: "#/components/responses/WebhookNotConfigured"
+
+components:
+  parameters:
+    EmailID:
+      name: id
+      in: path
+      required: true
+      description: Email id as returned in `immutable.id`, for example `2026-04-18/14-02-18-123456789`.
+      schema:
+        type: string
+    KafkaTopicName:
+      name: name
+      in: path
+      required: true
+      description: Topic name.
+      schema:
+        type: string
+    KafkaGroupID:
+      name: groupId
+      in: path
+      required: true
+      description: Consumer group id.
+      schema:
+        type: string
+    KafkaSubject:
+      name: subject
+      in: path
+      required: true
+      description: Schema Registry subject.
+      schema:
+        type: string
+    RedisPattern:
+      name: pattern
+      in: query
+      required: false
+      description: Redis glob pattern.
+      schema:
+        type: string
+        default: "*"
+
+  requestBodies:
+    WebhookPayload:
+      description: Any body. It is stored verbatim as a string together with the request headers.
+      required: false
+      content:
+        "*/*":
+          schema:
+            type: string
+
+  responses:
+    KafkaNotConfigured:
+      description: Kafka is not configured.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: kafka not configured
+    KafkaUpstreamError:
+      description: The Kafka cluster returned an error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    SchemaRegistryNotConfigured:
+      description: Schema Registry is not configured.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: schema registry not configured
+    SchemaRegistryUpstreamError:
+      description: The Schema Registry returned an error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RedisNotConfigured:
+      description: Redis is not configured.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: redis not configured
+    RedisUpstreamError:
+      description: The Redis server returned an error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    WebhookNotConfigured:
+      description: The webhook module is not configured.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: webhook module not configured
+    WebhookCaptured:
+      description: |
+        The request was stored and indexed, and `webhook.received` was
+        published. The status code and body are the ones set in
+        `/webhook/config` under `response` (default `200` and
+        `{"status":"ok"}`). The body is always sent as
+        `application/json`, whatever its content. When forwarding is
+        enabled the request is forwarded in the background after this
+        response is sent, and a Standard Webhooks signature is verified
+        when a verification secret is set.
+      content:
+        application/json:
+          schema:
+            description: The configured response body.
+          example:
+            status: ok
+    WebhookBodyUnreadable:
+      description: The request body could not be read.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    WebhookStoreFailed:
+      description: The capture could not be written to disk.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      description: Standard error payload.
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Human readable reason.
+      example:
+        error: email not found
+
+    Event:
+      type: object
+      description: One event from the in-process bus, as sent on the SSE endpoints.
+      required: [type, timestamp, payload]
+      properties:
+        type:
+          type: string
+          description: Dotted event name such as `email.received` or `kafka.topic.created`.
+        timestamp:
+          type: string
+          format: date-time
+        payload:
+          type: object
+          description: Event specific keys; see the `/events` description.
+          additionalProperties: true
+
+    HealthResponse:
+      type: object
+      required: [version, uptime_seconds, metrics, timeline, smtp, http, storage, replay, retention, webhooks]
+      properties:
+        version:
+          type: string
+        uptime_seconds:
+          type: integer
+          format: int64
+        metrics:
+          $ref: "#/components/schemas/EmailMetrics"
+        timeline:
+          type: array
+          description: Human readable observations about recent activity, for example `Last email received 2m ago from a@b.test`.
+          items:
+            type: string
+        smtp:
+          $ref: "#/components/schemas/ComponentStatus"
+        http:
+          $ref: "#/components/schemas/ComponentStatus"
+        storage:
+          type: object
+          required: [data_dir]
+          properties:
+            data_dir:
+              type: string
+        replay:
+          type: object
+          required: [config]
+          properties:
+            config:
+              $ref: "#/components/schemas/ReplayConfig"
+        retention:
+          type: object
+          required: [config]
+          properties:
+            config:
+              $ref: "#/components/schemas/RetentionConfig"
+        webhooks:
+          type: object
+          required: [metrics, config]
+          properties:
+            metrics:
+              $ref: "#/components/schemas/WebhookMetrics"
+            config:
+              $ref: "#/components/schemas/WebhookHealthConfig"
+
+    ComponentStatus:
+      type: object
+      required: [addr, status]
+      properties:
+        addr:
+          type: string
+          description: Listen address, for example `:1025`.
+        status:
+          type: string
+          const: listening
+
+    EmailMetrics:
+      type: object
+      required: [total_emails, total_bytes, last_ids]
+      properties:
+        total_emails:
+          type: integer
+        total_bytes:
+          type: integer
+        last_ids:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+
+    WebhookHealthConfig:
+      type: object
+      description: Non-sensitive subset of the webhook settings.
+      required: [forward_enabled, forward_timeout_seconds, forward_retry_count, response_status_code, verification_configured]
+      properties:
+        forward_enabled:
+          type: boolean
+        forward_timeout_seconds:
+          type: integer
+        forward_retry_count:
+          type: integer
+        response_status_code:
+          type: integer
+        verification_configured:
+          type: boolean
+          description: True when a verification secret is set.
+
+    EmailListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EmailRecord"
+
+    EmailResponse:
+      type: object
+      required: [item]
+      properties:
+        item:
+          $ref: "#/components/schemas/EmailRecord"
+
+    EmailRecord:
+      type: object
+      required: [immutable, state, derived, parsed]
+      properties:
+        immutable:
+          $ref: "#/components/schemas/EmailImmutableMetadata"
+        state:
+          $ref: "#/components/schemas/EmailState"
+        derived:
+          $ref: "#/components/schemas/EmailDerivedInfo"
+        parsed:
+          $ref: "#/components/schemas/ParsedEmail"
+
+    EmailImmutableMetadata:
+      type: object
+      required: [id, received_at, size_bytes, envelope, headers, paths]
+      properties:
+        id:
+          type: string
+          description: Capture id, `<date>/<time-nanos>`.
+        received_at:
+          type: string
+          format: date-time
+        size_bytes:
+          type: integer
+        envelope:
+          $ref: "#/components/schemas/EmailEnvelope"
+        headers:
+          type: object
+          description: Lower-cased header name to raw value. `subject` is MIME word decoded.
+          additionalProperties:
+            type: string
+        paths:
+          $ref: "#/components/schemas/EmailFilePaths"
+
+    EmailEnvelope:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+        to:
+          type: array
+          items:
+            type: string
+
+    EmailFilePaths:
+      type: object
+      required: [raw, state]
+      properties:
+        raw:
+          type: string
+          description: Absolute path of the `.eml` file.
+        state:
+          type: string
+          description: Absolute path of the JSON sidecar.
+
+    EmailState:
+      type: object
+      required: [indexed_at, last_replayed, replay_count, flags]
+      properties:
+        indexed_at:
+          type: string
+          format: date-time
+        last_replayed:
+          type: string
+          format: date-time
+          description: Zero time (`0001-01-01T00:00:00Z`) when never replayed.
+        replay_count:
+          type: integer
+        flags:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+
+    EmailDerivedInfo:
+      type: object
+      required: [repeated]
+      properties:
+        repeated:
+          type: boolean
+          description: True when another capture with the same content was seen before.
+
+    ParsedEmail:
+      type: object
+      description: Parsed headers and body parts. Empty in the list endpoint.
+      required: [headers, bodies]
+      properties:
+        headers:
+          type:
+            - object
+            - "null"
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        bodies:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/EmailBody"
+        errors:
+          type: array
+          items:
+            type: string
+
+    EmailBody:
+      type: object
+      required: [content_type, content, size_bytes]
+      properties:
+        content_type:
+          type: string
+        charset:
+          type: string
+        content:
+          type: string
+        size_bytes:
+          type: integer
+        sanitized:
+          type: boolean
+        error:
+          type: string
+
+    SendTestRequest:
+      type: object
+      description: All fields optional. Non-empty fields override the chosen template.
+      properties:
+        template:
+          type: string
+          description: Built-in template. Unknown or empty names use the default template.
+          enum: [welcome, receipt, reset, alert, otp, plain, default]
+        from:
+          type: string
+        to:
+          type: array
+          items:
+            type: string
+        subject:
+          type: string
+        html:
+          type: string
+        text:
+          type: string
+      example:
+        template: welcome
+        to: ["you@deadletter.local"]
+
+    SendTestResponse:
+      type: object
+      required: [ok, duration_ms, target]
+      properties:
+        ok:
+          type: boolean
+        duration_ms:
+          type: integer
+          format: int64
+        target:
+          type: string
+          description: SMTP host:port that was dialed.
+        error:
+          type: string
+
+    ReplayRequest:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          description: Email id.
+
+    ReplayResult:
+      type: object
+      required: [id, success, message, destination, envelope_from, envelope_to, duration_ms]
+      properties:
+        id:
+          type: string
+        success:
+          type: boolean
+        message:
+          type: string
+        destination:
+          type: string
+          description: host:port the message was sent to.
+        envelope_from:
+          type: string
+        envelope_to:
+          type: array
+          items:
+            type: string
+        duration_ms:
+          type: integer
+          format: int64
+
+    ReplayConfig:
+      type: object
+      required: [enabled, host, port, helo, timeout_seconds]
+      properties:
+        enabled:
+          type: boolean
+        host:
+          type: string
+        port:
+          type: integer
+        helo:
+          type: string
+          description: Name sent in the SMTP HELO.
+        timeout_seconds:
+          type: integer
+      example:
+        enabled: false
+        host: localhost
+        port: 1025
+        helo: deadletter
+        timeout_seconds: 30
+
+    ReplayConfigUpdate:
+      type: object
+      description: Partial update of `ReplayConfig`.
+      properties:
+        enabled:
+          type: boolean
+        host:
+          type: string
+        port:
+          type: integer
+        helo:
+          type: string
+        timeout_seconds:
+          type: integer
+
+    RetentionConfig:
+      type: object
+      description: Retention window. The stored form only has `minutes`; `days` is accepted on input and converted.
+      properties:
+        minutes:
+          type: integer
+        days:
+          type: integer
+      example:
+        minutes: 4320
+
+    RetentionConfigUpdate:
+      type: object
+      description: Send `minutes` or `days`. At least one must be positive.
+      properties:
+        minutes:
+          type: integer
+        days:
+          type: integer
+
+    CleanupResponse:
+      type: object
+      required: [summary]
+      properties:
+        summary:
+          $ref: "#/components/schemas/CleanupSummary"
+
+    CleanupSummary:
+      type: object
+      required: [deleted_ids, count, freed_bytes]
+      properties:
+        deleted_ids:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+        count:
+          type: integer
+        freed_bytes:
+          type: integer
+          format: int64
+
+    UpdateCheckResponse:
+      type: object
+      required: [current, latest, update_available]
+      properties:
+        current:
+          type: string
+        latest:
+          type: string
+        update_available:
+          type: boolean
+
+    UpdateApplyResponse:
+      type: object
+      required: [ok, from, to, restart_required]
+      properties:
+        ok:
+          type: boolean
+        from:
+          type: string
+        to:
+          type: string
+        restart_required:
+          type: boolean
+        log:
+          type: string
+          description: Updater output, or `already on latest`.
+
+    KafkaClusterConfig:
+      type: object
+      required: [brokers, sasl, tls, schema_registry_url]
+      properties:
+        brokers:
+          type: array
+          items:
+            type: string
+        sasl:
+          $ref: "#/components/schemas/KafkaSASLConfig"
+        tls:
+          $ref: "#/components/schemas/KafkaTLSConfig"
+        schema_registry_url:
+          type: string
+      example:
+        brokers: ["localhost:9092"]
+        sasl:
+          enabled: false
+          mechanism: ""
+          username: ""
+          password: ""
+        tls:
+          enabled: false
+          insecure_skip_verify: false
+        schema_registry_url: ""
+
+    KafkaSASLConfig:
+      type: object
+      required: [enabled, mechanism, username, password]
+      properties:
+        enabled:
+          type: boolean
+        mechanism:
+          type: string
+          description: PLAIN, SCRAM-SHA-256 or SCRAM-SHA-512.
+        username:
+          type: string
+        password:
+          type: string
+
+    KafkaTLSConfig:
+      type: object
+      required: [enabled, insecure_skip_verify]
+      properties:
+        enabled:
+          type: boolean
+        insecure_skip_verify:
+          type: boolean
+
+    KafkaConfigResponse:
+      type: object
+      required: [config, connected]
+      properties:
+        config:
+          $ref: "#/components/schemas/KafkaClusterConfig"
+        connected:
+          type: boolean
+
+    KafkaBrokerInfo:
+      type: object
+      required: [id, host, port]
+      properties:
+        id:
+          type: integer
+        host:
+          type: string
+        port:
+          type: integer
+        rack:
+          type: string
+
+    KafkaTopicInfo:
+      type: object
+      required: [name, partitions, replication_factor, internal]
+      properties:
+        name:
+          type: string
+        partitions:
+          type: integer
+        replication_factor:
+          type: integer
+        internal:
+          type: boolean
+        partition_details:
+          type: array
+          items:
+            $ref: "#/components/schemas/KafkaPartitionInfo"
+
+    KafkaTopicListItem:
+      allOf:
+        - $ref: "#/components/schemas/KafkaTopicInfo"
+        - type: object
+          required: [message_count]
+          properties:
+            message_count:
+              type: integer
+              format: int64
+              description: Sum of (last offset - first offset) across partitions.
+
+    KafkaPartitionInfo:
+      type: object
+      required: [id, leader, replicas, isr]
+      properties:
+        id:
+          type: integer
+        leader:
+          type: integer
+        replicas:
+          type: array
+          items:
+            type: integer
+        isr:
+          type: array
+          items:
+            type: integer
+
+    KafkaTopicDetailResponse:
+      type: object
+      required: [topic, message_count, offsets]
+      properties:
+        topic:
+          $ref: "#/components/schemas/KafkaTopicInfo"
+        message_count:
+          type: integer
+          format: int64
+        offsets:
+          type:
+            - object
+            - "null"
+          description: Partition number (as a string key) to `[first_offset, last_offset]`. `null` when offsets could not be read.
+          additionalProperties:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: integer
+              format: int64
+
+    KafkaCreateTopicRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        partitions:
+          type: integer
+          default: 1
+        replication_factor:
+          type: integer
+          default: 1
+
+    KafkaMessageRecord:
+      type: object
+      required: [partition, offset, key, value, timestamp]
+      properties:
+        partition:
+          type: integer
+        offset:
+          type: integer
+          format: int64
+        key:
+          type: string
+        value:
+          type: string
+          description: Message value bytes as a string.
+        raw_value:
+          type: string
+          description: The same bytes, base64 encoded.
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    KafkaProduceRequest:
+      type: object
+      required: [value]
+      properties:
+        topic:
+          type: string
+          description: Defaults to the topic in the path.
+        key:
+          type: string
+        value:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        partition:
+          type: integer
+          description: Target partition. Omit to let the client choose.
+
+    KafkaConsumerGroupInfo:
+      type: object
+      required: [group_id, state, members, offsets, total_lag]
+      properties:
+        group_id:
+          type: string
+        state:
+          type: string
+        members:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/KafkaConsumerMember"
+        offsets:
+          type:
+            - array
+            - "null"
+          items:
+            $ref: "#/components/schemas/KafkaConsumerOffset"
+        total_lag:
+          type: integer
+          format: int64
+
+    KafkaConsumerMember:
+      type: object
+      required: [member_id, client_id, client_host]
+      properties:
+        member_id:
+          type: string
+        client_id:
+          type: string
+        client_host:
+          type: string
+
+    KafkaConsumerOffset:
+      type: object
+      required: [topic, partition, current_offset, log_end_offset, lag]
+      properties:
+        topic:
+          type: string
+        partition:
+          type: integer
+        current_offset:
+          type: integer
+          format: int64
+        log_end_offset:
+          type: integer
+          format: int64
+        lag:
+          type: integer
+          format: int64
+
+    KafkaResetOffsetsRequest:
+      type: object
+      required: [topic, to]
+      properties:
+        group_id:
+          type: string
+          description: Ignored; the path value is used.
+        topic:
+          type: string
+        to:
+          type: string
+          description: Target position.
+          enum: [earliest, latest]
+
+    KafkaSubjectInfo:
+      type: object
+      required: [subject, versions]
+      properties:
+        subject:
+          type: string
+        versions:
+          type: array
+          items:
+            type: integer
+        last_schema:
+          $ref: "#/components/schemas/KafkaSchemaVersion"
+
+    KafkaSchemaVersion:
+      type: object
+      required: [subject, version, id, schema]
+      properties:
+        subject:
+          type: string
+        version:
+          type: integer
+        id:
+          type: integer
+          description: Global schema id.
+        schemaType:
+          type: string
+          description: AVRO, JSON or PROTOBUF. Absent for AVRO on some registries.
+        schema:
+          type: string
+          description: Schema text.
+
+    KafkaRegisterSchemaRequest:
+      type: object
+      required: [schema]
+      properties:
+        schema:
+          type: string
+          description: Schema text.
+        schemaType:
+          type: string
+          description: AVRO, JSON or PROTOBUF.
+
+    KafkaDeserializeRequest:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: string
+          description: Base64 of the raw message value.
+        schema_registry_url:
+          type: string
+          description: Use this registry instead of the configured one.
+
+    KafkaDeserializeResult:
+      type: object
+      required: [deserialized, schema_id, schema_type]
+      properties:
+        deserialized:
+          type: string
+          description: Decoded payload as JSON text.
+        schema_id:
+          type: integer
+        schema_type:
+          type: string
+
+    RedisConfig:
+      type: object
+      required: [addr, db]
+      properties:
+        addr:
+          type: string
+        password:
+          type: string
+        db:
+          type: integer
+      example:
+        addr: localhost:6379
+        db: 0
+
+    RedisConfigResponse:
+      type: object
+      required: [config, connected]
+      properties:
+        config:
+          $ref: "#/components/schemas/RedisConfig"
+        connected:
+          type: boolean
+
+    RedisServerInfo:
+      type: object
+      required: [version, mode, connected_clients, used_memory_human, uptime_seconds]
+      properties:
+        version:
+          type: string
+        mode:
+          type: string
+        connected_clients:
+          type: integer
+        used_memory_human:
+          type: string
+        uptime_seconds:
+          type: integer
+
+    RedisChannelInfo:
+      type: object
+      required: [name, subscribers]
+      properties:
+        name:
+          type: string
+        subscribers:
+          type: integer
+
+    RedisChannelMessage:
+      type: object
+      description: One pub/sub message as sent on the subscribe streams.
+      required: [channel, payload, timestamp]
+      properties:
+        channel:
+          type: string
+        pattern:
+          type: string
+          description: Matching pattern, only on `/redis/subscribe`.
+        payload:
+          type: string
+        timestamp:
+          type: integer
+          format: int64
+          description: Unix time in milliseconds.
+
+    RedisPublishRequest:
+      type: object
+      required: [channel]
+      properties:
+        channel:
+          type: string
+        message:
+          type: string
+
+    RedisDBInfo:
+      type: object
+      required: [db, keys]
+      properties:
+        db:
+          type: integer
+        keys:
+          type: integer
+          format: int64
+
+    WebhookRequest:
+      type: object
+      description: One captured webhook.
+      required: [id, received_at, method, path, headers, content_type, body, body_size_bytes, remote_addr, user_agent, state]
+      properties:
+        id:
+          type: string
+        received_at:
+          type: string
+          format: date-time
+        method:
+          type: string
+        path:
+          type: string
+          description: Path relative to `/webhooks`, starting with `/`.
+        query:
+          type: string
+          description: Raw query string.
+        headers:
+          type: object
+          description: Header name to comma-joined values.
+          additionalProperties:
+            type: string
+        content_type:
+          type: string
+        body:
+          type: string
+        body_size_bytes:
+          type: integer
+        remote_addr:
+          type: string
+        user_agent:
+          type: string
+        state:
+          $ref: "#/components/schemas/WebhookRequestState"
+        forward_result:
+          $ref: "#/components/schemas/WebhookForwardResult"
+        verification:
+          $ref: "#/components/schemas/WebhookVerificationResult"
+
+    WebhookRequestState:
+      type: object
+      required: [indexed_at, replay_count]
+      properties:
+        indexed_at:
+          type: string
+          format: date-time
+        replay_count:
+          type: integer
+        last_replayed:
+          type: string
+          format: date-time
+
+    WebhookForwardResult:
+      type: object
+      description: Outcome of the background forward to the configured target.
+      required: [url, status_code, duration_ms]
+      properties:
+        url:
+          type: string
+        status_code:
+          type: integer
+        duration_ms:
+          type: integer
+          format: int64
+        error:
+          type: string
+
+    WebhookVerificationResult:
+      type: object
+      description: Standard Webhooks signature check, present only when a verification secret is set.
+      required: [valid]
+      properties:
+        valid:
+          type: boolean
+        error:
+          type: string
+        webhook_id:
+          type: string
+        timestamp:
+          type: integer
+          format: int64
+
+    WebhookMetrics:
+      type: object
+      required: [total_requests, total_bytes, last_ids]
+      properties:
+        total_requests:
+          type: integer
+        total_bytes:
+          type: integer
+        last_ids:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+
+    WebhookConfig:
+      type: object
+      required: [forward, response]
+      properties:
+        forward:
+          $ref: "#/components/schemas/WebhookForwardConfig"
+        response:
+          $ref: "#/components/schemas/WebhookResponseConfig"
+        verification_secret:
+          type: string
+          description: Standard Webhooks secret. Omitted from the response when empty.
+      example:
+        forward:
+          enabled: false
+          target_url: ""
+          timeout_seconds: 30
+          retry_count: 0
+          retry_delay_ms: 1000
+        response:
+          status_code: 200
+          body: '{"status":"ok"}'
+
+    WebhookForwardConfig:
+      type: object
+      required: [enabled, target_url, timeout_seconds, retry_count, retry_delay_ms]
+      properties:
+        enabled:
+          type: boolean
+        target_url:
+          type: string
+          description: Base URL. The captured path and query are appended.
+        timeout_seconds:
+          type: integer
+        retry_count:
+          type: integer
+        retry_delay_ms:
+          type: integer
+
+    WebhookResponseConfig:
+      type: object
+      description: What the catch-all answers to the sender.
+      required: [status_code, body]
+      properties:
+        status_code:
+          type: integer
+          minimum: 100
+          maximum: 599
+        body:
+          type: string
+          description: "Sent verbatim with `Content-Type: application/json`."
+
+    WebhookReplayRequest:
+      type: object
+      required: [id, url]
+      properties:
+        id:
+          type: string
+          description: Webhook capture id.
+        url:
+          type: string
+          format: uri
+          description: Full target URL.
+
+    WebhookReplayResult:
+      type: object
+      required: [id, success, message, url, status_code, duration_ms]
+      properties:
+        id:
+          type: string
+        success:
+          type: boolean
+        message:
+          type: string
+        url:
+          type: string
+        status_code:
+          type: integer
+        duration_ms:
+          type: integer
+          format: int64

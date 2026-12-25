@@ -28,6 +28,7 @@ func (s *Server) buildRouter() *gin.Engine {
 	)
 
 	router.GET("/health", s.handleHealth)
+	router.GET("/openapi.yaml", s.handleOpenAPI)
 	router.GET("/events", s.handleEvents)
 
 	emails := router.Group("/emails")
