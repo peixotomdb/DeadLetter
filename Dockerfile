@@ -4,7 +4,7 @@
 FROM --platform=$BUILDPLATFORM golang:1.24 AS backend
 WORKDIR /src
 ARG TARGETOS TARGETARCH
-ARG DEADLETTER_VERSION=v1.2.0
+ARG DEADLETTER_VERSION=dev
 ENV DEADLETTER_VERSION=$DEADLETTER_VERSION
 
 COPY go.mod go.sum ./
@@ -16,7 +16,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 # ── Next.js static export ──────────────────────────────────
 FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS ui
 WORKDIR /ui
-ARG DEADLETTER_VERSION=v1.2.0
+ARG DEADLETTER_VERSION=dev
 ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production CI=true \
     NEXT_PUBLIC_DEADLETTER_VERSION=$DEADLETTER_VERSION
 
@@ -28,7 +28,7 @@ RUN pnpm build
 # ── Final image ────────────────────────────────────────────
 FROM gcr.io/distroless/base-debian12
 WORKDIR /app
-ARG DEADLETTER_VERSION=v1.2.0
+ARG DEADLETTER_VERSION=dev
 
 LABEL org.opencontainers.image.title="deadLetter" \
       org.opencontainers.image.description="Capture, inspect, and debug messages across protocols" \
