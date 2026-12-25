@@ -19,6 +19,14 @@
 </p>
 
 <p align="center">
+  <a href="#homebrew-recommended-on-macoslinux"><img alt="macOS" src="https://img.shields.io/badge/macOS-arm64%20%7C%20amd64-000000?logo=apple&logoColor=white"></a>
+  <a href="#debian--rpm"><img alt="Linux" src="https://img.shields.io/badge/Linux-arm64%20%7C%20amd64-FCC624?logo=linux&logoColor=black"></a>
+  <a href="#windows"><img alt="Windows" src="https://img.shields.io/badge/Windows-arm64%20%7C%20amd64-0078D4"></a>
+  <a href="#docker"><img alt="Docker" src="https://img.shields.io/badge/Docker-multi--arch-2496ED?logo=docker&logoColor=white"></a>
+  <a href="#homebrew-recommended-on-macoslinux"><img alt="Homebrew" src="https://img.shields.io/badge/Homebrew-tap-FBB040?logo=homebrew&logoColor=black"></a>
+</p>
+
+<p align="center">
   <img src="docs/demo.gif" alt="deadLetter demo: inbox with a rendered email, webhook inbox, Kafka overview and Redis overview" width="900"/>
 </p>
 
