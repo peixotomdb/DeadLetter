@@ -4,6 +4,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       go-deps:
         patterns: ["*"]
@@ -11,6 +13,8 @@ updates:
     directory: /deadletter-ui
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       ui-deps:
         patterns: ["*"]
@@ -18,6 +22,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
