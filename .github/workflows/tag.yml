@@ -139,7 +139,12 @@ jobs:
   release:
     needs: [tag, ui]
     if: needs.tag.outputs.skip == 'false'
-    runs-on: macos-latest
+    # A macOS host is needed only for the CGO menu bar binary. The arm64 pool
+    # (macos-latest) is capacity constrained and twice left this job unassigned
+    # for 15 minutes until GitHub gave up. The Intel pool picks jobs up
+    # reliably, and Apple clang cross-compiles the darwin/arm64 CGO build
+    # from it without extra setup.
+    runs-on: macos-15-intel
     # id-token lets cosign sign the checksums keylessly against the GitHub
     # Actions OIDC token. This job runs only Go tooling, GoReleaser, cosign
     # and syft; no npm code executes here.
