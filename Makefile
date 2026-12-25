@@ -3,6 +3,7 @@
 #   make build        build ./deadletter (UI embedded if internal/ui/dist is populated)
 #   make ui           build the Next.js static export into deadletter-ui/out
 #   make ui-sync      copy deadletter-ui/out into internal/ui/dist for //go:embed
+#   make ui-check     typecheck and build the UI (pnpm typecheck && pnpm build)
 #   make all          ui + ui-sync + build  (what the release pipeline does)
 #   make run          build and start with default ports
 #   make test         go test + go vet + gofmt check
@@ -14,7 +15,7 @@ LDFLAGS  := -s -w -X main.defaultVersion=$(VERSION)
 UI_DIR   := deadletter-ui
 UI_DIST  := internal/ui/dist
 
-.PHONY: all build build-ctl build-menu ui ui-sync run test fmt fmt-check vet docker clean
+.PHONY: all build build-ctl build-menu ui ui-sync ui-check run test fmt fmt-check vet docker clean
 
 all: ui ui-sync build
 
@@ -30,6 +31,9 @@ build-menu:
 
 ui:
 	cd $(UI_DIR) && pnpm install --frozen-lockfile && NEXT_PUBLIC_DEADLETTER_VERSION=$(VERSION) pnpm build
+
+ui-check:
+	cd $(UI_DIR) && pnpm install --frozen-lockfile && pnpm typecheck && pnpm build
 
 ui-sync:
 	rm -rf $(UI_DIST) && mkdir -p $(UI_DIST) && cp -R $(UI_DIR)/out/. $(UI_DIST)/ && touch $(UI_DIST)/.gitkeep
