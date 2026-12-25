@@ -82,7 +82,7 @@ main() {
   os="$(detect_os)"
   arch="$(detect_arch)"
 
-  printf '%s🍺%s %sinstalling deadletter%s %s(%s/%s)%s\n' \
+  printf '%s🍺%s %sinstalling deadLetter%s %s(%s/%s)%s\n' \
     "$C_YELLOW" "$C_RESET" "$C_BOLD" "$C_RESET" "$C_DIM" "$os" "$arch" "$C_RESET"
 
   step "resolving version"
@@ -95,7 +95,7 @@ main() {
 
   step "downloading $tarball"
   tmpdir="$(mktemp -d)"
-  trap 'rm -rf "$tmpdir"' EXIT
+  trap 'rm -rf "${tmpdir:-}"' EXIT
   if ! curl -fsSL --progress-bar -o "$tmpdir/$tarball" "$url"; then
     die "download failed: $url"
   fi
@@ -139,11 +139,11 @@ main() {
     size="$(stat -c%s "$bin")"          # GNU
   fi
 
-  printf '\n%s🍺%s %sdeadletter installed%s %s· %s%s\n\n' \
+  printf '\n%s🍺%s %sdeadLetter installed%s %s· %s%s\n\n' \
     "$C_YELLOW" "$C_RESET" "$C_BOLD" "$C_RESET" "$C_DIM" "$(human_size "$size")" "$C_RESET"
 
   printf '  %s$%s deadletter up --smtp :1025 --kafka :9092 --redis :6379\n\n' "$C_DIM" "$C_RESET"
-  printf '  docs: %shttps://github.com/%s%s\n' "$C_CYAN" "$REPO" "$C_RESET"
+  printf '  docs: %shttps://github.com/peixotomdb/DeadLetter%s\n' "$C_CYAN" "$C_RESET"
 }
 
 main "$@"
