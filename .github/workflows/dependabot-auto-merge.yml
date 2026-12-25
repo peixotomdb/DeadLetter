@@ -1,0 +1,46 @@
+# Auto-merges low-risk Dependabot PRs once the required checks on main pass:
+# patch bumps of Go and npm dependencies only. GitHub Actions bumps are never
+# auto-merged because they change the release workflow, which holds the
+# Homebrew and Docker Hub tokens. Minors and majors stay manual. Dependabot
+# itself waits 7 days after a release before proposing it (cooldown).
+#
+# Needs two repository settings, and the first step refuses to run without
+# the second one:
+#   Settings > General > "Allow auto-merge"
+#   Settings > Rules > ruleset on main requiring the CI status checks
+name: Dependabot auto-merge
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse to auto-merge unless main requires status checks
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rules=$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/main" --jq '[.[] | select(.type == "required_status_checks")] | length')
+          if [ "${rules:-0}" -eq 0 ]; then
+            echo "::error::main has no required_status_checks ruleset; not enabling auto-merge"
+            exit 1
+          fi
+
+      - id: meta
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2.5.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enable auto-merge for patch bumps of Go and npm dependencies
+        if: >-
+          steps.meta.outputs.update-type == 'version-update:semver-patch' &&
+          (steps.meta.outputs.package-ecosystem == 'go_modules' || steps.meta.outputs.package-ecosystem == 'npm_and_yarn')
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
