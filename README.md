@@ -357,33 +357,29 @@ Auto-created on first run, auto-persisted when you change settings in the UI.
 
 ## Architecture
 
-```
-       your app / tests / workers
-                  │
-      ┌───────────┴───────────────────────────────────────┐
-      │ SMTP :1025        HTTP /webhooks/*                │
-      ▼                   ▼
- ┌──────────┐        ┌──────────┐
- │ smtp srv │        │ webhook  │
- └────┬─────┘        │ capture  │
-      │              └────┬─────┘
-      ▼                   ▼
- ┌─────────────────────────────────────────────────────┐
- │ filesystem saver  +  in-memory index  +  event bus  │
- └───────────────────────────┬─────────────────────────┘
-                             │
-      ┌──────────────────────┴──────────────────────┐
-      ▼                      ▼                      ▼
- ┌──────────┐          ┌──────────┐           ┌──────────┐
- │ replay   │          │retention │           │  HTTP    │
- │ service  │          │ manager  │           │ API (Gin)│
- └──────────┘          └──────────┘           └────┬─────┘
-                                                   │
-                                ┌──────────────────┼──────────────────┐
-                                ▼                  ▼                  ▼
-                           Kafka client       Redis client       SSE → UI
-                        (segmentio/kafka-go)  (go-redis)       (Next.js static,
-                                                                //go:embed)
+```mermaid
+flowchart TB
+  app["your app · tests · workers"]
+  smtp["SMTP server\n:1025"]
+  wh["webhook capture\n/webhooks/*"]
+  core["filesystem saver + in-memory index + event bus"]
+  replay["replay service"]
+  retention["retention manager"]
+  api["HTTP API (Gin)\n:8025"]
+  kafka["Kafka client\nsegmentio/kafka-go"]
+  redis["Redis client\ngo-redis"]
+  ui["SSE + embedded UI\nNext.js static export"]
+
+  app -- SMTP --> smtp
+  app -- HTTP --> wh
+  smtp --> core
+  wh --> core
+  core --> replay
+  core --> retention
+  core --> api
+  api --> kafka
+  api --> redis
+  api --> ui
 ```
 
 **Key runtime facts**
