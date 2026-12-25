@@ -4,6 +4,7 @@
 #   make ui           build the Next.js static export into deadletter-ui/out
 #   make ui-sync      copy deadletter-ui/out into internal/ui/dist for //go:embed
 #   make ui-check     typecheck and build the UI (pnpm typecheck && pnpm build)
+#   make openapi-sync copy internal/httpapi/openapi.yaml to docs/openapi.yaml
 #   make all          ui + ui-sync + build  (what the release pipeline does)
 #   make run          build and start with default ports
 #   make test         go test + go vet + gofmt check
@@ -15,7 +16,7 @@ LDFLAGS  := -s -w -X main.defaultVersion=$(VERSION)
 UI_DIR   := deadletter-ui
 UI_DIST  := internal/ui/dist
 
-.PHONY: all build build-ctl build-menu ui ui-sync ui-check run test fmt fmt-check vet docker clean
+.PHONY: all build build-ctl build-menu ui ui-sync ui-check openapi-sync run test fmt fmt-check vet docker clean
 
 all: ui ui-sync build
 
@@ -37,6 +38,11 @@ ui-check:
 
 ui-sync:
 	rm -rf $(UI_DIST) && mkdir -p $(UI_DIST) && cp -R $(UI_DIR)/out/. $(UI_DIST)/ && touch $(UI_DIST)/.gitkeep
+
+# The OpenAPI document is embedded from internal/httpapi/openapi.yaml and
+# served at GET /openapi.yaml. docs/openapi.yaml is a copy for GitHub readers.
+openapi-sync:
+	cp internal/httpapi/openapi.yaml docs/openapi.yaml
 
 run: build
 	./deadletter up
