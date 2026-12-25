@@ -21,7 +21,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production CI=true \
     NEXT_PUBLIC_DEADLETTER_VERSION=$DEADLETTER_VERSION
 
 COPY deadletter-ui/package.json deadletter-ui/pnpm-lock.yaml ./
-RUN corepack enable && pnpm install --frozen-lockfile
+RUN corepack enable && corepack prepare pnpm@10.30.0 --activate && pnpm install --frozen-lockfile --ignore-scripts
 COPY deadletter-ui .
 RUN pnpm build
 
