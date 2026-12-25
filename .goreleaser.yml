@@ -112,12 +112,13 @@ sboms:
 #     --certificate-identity-regexp 'https://github.com/peixotomdb/DeadLetter' \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
 signs:
+  # Keyless signing with cosign v3: one Sigstore bundle per checksum file,
+  # holding the signature, the certificate and the transparency log entry.
   - cmd: cosign
-    certificate: "${artifact}.pem"
+    signature: "${artifact}.sigstore.json"
     args:
       - sign-blob
-      - "--output-certificate=${certificate}"
-      - "--output-signature=${signature}"
+      - "--bundle=${signature}"
       - "${artifact}"
       - "--yes"
     artifacts: checksum
