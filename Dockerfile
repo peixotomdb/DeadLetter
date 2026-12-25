@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ── Go backend ──────────────────────────────────────────────
-FROM --platform=$BUILDPLATFORM golang:1.24 AS backend
+FROM --platform=$BUILDPLATFORM golang:1.26 AS backend
 WORKDIR /src
 ARG TARGETOS TARGETARCH
 ARG DEADLETTER_VERSION=dev

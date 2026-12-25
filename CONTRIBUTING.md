@@ -13,7 +13,7 @@ Thanks for taking the time. Bug reports, docs fixes and features are all welcome
 
 ## Development setup
 
-Requirements: Go 1.24+, Node 20+ and pnpm 9+ (for the UI), Docker (optional, for the Kafka/Redis stack).
+Requirements: Go 1.26+, Node 20+ and pnpm 9+ (for the UI), Docker (optional, for the Kafka/Redis stack).
 
 ```bash
 git clone https://github.com/peixotomdb/deadletter
