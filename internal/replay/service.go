@@ -1,3 +1,6 @@
+// Package replay re-sends captured emails to a configured SMTP destination
+// using the stored raw message, and records replay bookkeeping on the
+// email's state sidecar.
 package replay
 
 import (

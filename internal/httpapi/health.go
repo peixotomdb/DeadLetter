@@ -68,6 +68,7 @@ type retentionInfo struct {
 	Config config.RetentionConfig `json:"config"`
 }
 
+// handleHealth serves GET /health: reports version, uptime, listener status and capture metrics.
 func (s *Server) handleHealth(c *gin.Context) {
 	metrics := storage.Metrics{}
 	timeline := []string{}

@@ -7,11 +7,13 @@ import (
 	"github.com/peixotomdb/deadletter/internal/retention"
 )
 
+// handleRunCleanup serves POST /retention/cleanup: deletes emails older than the retention window.
 func (s *Server) handleRunCleanup(c *gin.Context) {
 	scope := retention.ParseCleanupScope(c.DefaultQuery("scope", string(retention.CleanupScopeRetention)))
 	s.runCleanup(c, scope)
 }
 
+// handleRunCleanupAll serves POST /retention/cleanup/all: deletes every captured email.
 func (s *Server) handleRunCleanupAll(c *gin.Context) {
 	s.runCleanup(c, retention.CleanupScopeAll)
 }

@@ -18,6 +18,7 @@ import (
 
 // --- Catch-all: capture any request to /webhooks/** ---
 
+// handleWebhookCatchAll serves ANY /webhooks/*path: captures the request, verifies its signature when a secret is set, optionally forwards it, and answers with the configured response.
 func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 	if s.WebhookStore == nil || s.WebhookIndex == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "webhook module not configured"})
@@ -161,6 +162,7 @@ func (s *Server) handleWebhookCatchAll(c *gin.Context) {
 
 // --- API: List webhooks ---
 
+// handleListWebhooks serves GET /webhook/requests: lists captured webhooks with optional search.
 func (s *Server) handleListWebhooks(c *gin.Context) {
 	if s.WebhookIndex == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "webhook module not configured"})
@@ -188,6 +190,7 @@ func (s *Server) handleListWebhooks(c *gin.Context) {
 
 // --- API: Get single webhook ---
 
+// handleGetWebhook serves GET /webhook/requests/:id: returns one captured webhook.
 func (s *Server) handleGetWebhook(c *gin.Context) {
 	if s.WebhookIndex == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "webhook module not configured"})
@@ -209,6 +212,7 @@ type webhookReplayRequest struct {
 	URL string `json:"url" binding:"required"`
 }
 
+// handleReplayWebhook serves POST /webhook/replay: re-sends a captured webhook to the configured upstream.
 func (s *Server) handleReplayWebhook(c *gin.Context) {
 	if s.WebhookForwarder == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "webhook module not configured"})
@@ -232,6 +236,7 @@ func (s *Server) handleReplayWebhook(c *gin.Context) {
 
 // --- API: Webhook config ---
 
+// handleGetWebhookConfig serves GET /webhook/config: returns forward, response and verification settings.
 func (s *Server) handleGetWebhookConfig(c *gin.Context) {
 	if s.ConfigStore == nil {
 		c.JSON(http.StatusOK, gin.H{"config": config.DefaultWebhookConfig()})
@@ -245,6 +250,7 @@ func (s *Server) handleGetWebhookConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"config": cfg, "metrics": metrics})
 }
 
+// handleUpdateWebhookConfig serves PUT /webhook/config: validates and persists webhook settings.
 func (s *Server) handleUpdateWebhookConfig(c *gin.Context) {
 	if s.ConfigStore == nil {
 		c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "config store unavailable"})
@@ -268,6 +274,7 @@ func (s *Server) handleUpdateWebhookConfig(c *gin.Context) {
 
 // --- API: Cleanup webhooks ---
 
+// handleCleanupWebhooks serves POST /webhook/cleanup: deletes captured webhooks.
 func (s *Server) handleCleanupWebhooks(c *gin.Context) {
 	if s.WebhookStore == nil || s.WebhookIndex == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "webhook module not configured"})
@@ -295,6 +302,7 @@ func (s *Server) handleCleanupWebhooks(c *gin.Context) {
 
 // --- API: Webhook SSE live stream ---
 
+// handleWebhookEvents serves GET /webhook/events: streams webhook events over SSE.
 func (s *Server) handleWebhookEvents(c *gin.Context) {
 	if s.Events == nil {
 		c.Status(http.StatusNotFound)

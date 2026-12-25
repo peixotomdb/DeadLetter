@@ -1,3 +1,7 @@
+// Package config persists the runtime configuration (replay target, retention,
+// Kafka, Redis and webhook settings) as a single JSON file. The Store is safe
+// for concurrent use; every setter writes the file back atomically so changes
+// made from the UI survive restarts.
 package config
 
 import (

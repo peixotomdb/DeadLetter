@@ -1,3 +1,6 @@
+// Package redis wraps go-redis for the Redis workspace: server info, database
+// and key scanning, channel listing, publishing and pub/sub subscriptions that
+// are streamed to the UI over SSE.
 package redis
 
 import (
@@ -38,11 +41,11 @@ type ChannelInfo struct {
 
 // ServerInfo holds basic Redis server info.
 type ServerInfo struct {
-	Version       string `json:"version"`
-	Mode          string `json:"mode"`
-	ConnectedClients int `json:"connected_clients"`
-	UsedMemory    string `json:"used_memory_human"`
-	UptimeSeconds int    `json:"uptime_seconds"`
+	Version          string `json:"version"`
+	Mode             string `json:"mode"`
+	ConnectedClients int    `json:"connected_clients"`
+	UsedMemory       string `json:"used_memory_human"`
+	UptimeSeconds    int    `json:"uptime_seconds"`
 }
 
 // Client wraps go-redis for pub/sub and admin operations.
@@ -254,8 +257,8 @@ func (c *Client) KeyCount(ctx context.Context) (int64, error) {
 func parseServerInfo(raw string) *ServerInfo {
 	info := &ServerInfo{}
 	fields := map[string]*string{
-		"redis_version":    &info.Version,
-		"redis_mode":       &info.Mode,
+		"redis_version":     &info.Version,
+		"redis_mode":        &info.Mode,
 		"used_memory_human": &info.UsedMemory,
 	}
 	intFields := map[string]*int{

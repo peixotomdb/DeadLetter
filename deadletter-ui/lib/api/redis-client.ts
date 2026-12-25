@@ -1,3 +1,5 @@
+// Redis API client: config, server info, channels, publish, key scan.
+// Live subscriptions use EventSource directly from the page.
 import type {
   RedisConfig,
   RedisConfigResponse,

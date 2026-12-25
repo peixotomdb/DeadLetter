@@ -30,6 +30,7 @@ type updateApplyResponse struct {
 // one update at a time — prevents concurrent binary swaps.
 var updateMu sync.Mutex
 
+// handleUpdateCheck serves GET /update/check: compares the running version with the latest GitHub release.
 func (s *Server) handleUpdateCheck(c *gin.Context) {
 	// Reuse the updater in CheckOnly mode, but we want structured output,
 	// not the stdout log — so we replicate the fetch manually.
@@ -46,6 +47,7 @@ func (s *Server) handleUpdateCheck(c *gin.Context) {
 	})
 }
 
+// handleUpdateApply serves POST /update/apply: downloads, verifies and installs the latest release in place.
 func (s *Server) handleUpdateApply(c *gin.Context) {
 	if !updateMu.TryLock() {
 		c.JSON(http.StatusConflict, gin.H{"error": "an update is already in progress"})

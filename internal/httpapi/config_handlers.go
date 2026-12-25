@@ -15,6 +15,7 @@ type replayConfigRequest struct {
 	TimeoutSeconds int    `json:"timeout_seconds"`
 }
 
+// handleGetReplayConfig serves GET /config/replay: returns the SMTP replay target settings.
 func (s *Server) handleGetReplayConfig(c *gin.Context) {
 	if s.ConfigStore == nil {
 		c.JSON(http.StatusOK, gin.H{"config": config.DefaultReplayConfig()})
@@ -24,6 +25,7 @@ func (s *Server) handleGetReplayConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"config": s.ConfigStore.Replay()})
 }
 
+// handleUpdateReplayConfig serves PUT /config/replay: validates and persists the SMTP replay target settings.
 func (s *Server) handleUpdateReplayConfig(c *gin.Context) {
 	if s.ConfigStore == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "config store unavailable"})
@@ -76,6 +78,7 @@ type retentionConfigRequest struct {
 	Days    *int `json:"days"`
 }
 
+// handleGetRetentionConfig serves GET /config/retention: returns the retention window.
 func (s *Server) handleGetRetentionConfig(c *gin.Context) {
 	if s.ConfigStore == nil {
 		c.JSON(http.StatusOK, gin.H{"config": config.DefaultRetentionConfig()})
@@ -84,6 +87,7 @@ func (s *Server) handleGetRetentionConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"config": s.ConfigStore.Retention()})
 }
 
+// handleUpdateRetentionConfig serves PUT /config/retention: validates and persists the retention window.
 func (s *Server) handleUpdateRetentionConfig(c *gin.Context) {
 	if s.ConfigStore == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "config store unavailable"})
