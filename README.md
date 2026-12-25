@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="deadletter-ui/public/WhiteBackgroundLogo.jpg" alt="deadletter logo" width="360"/>
+  <img src="deadletter-ui/public/WhiteBackgroundLogo.jpg" alt="deadLetter logo" width="360"/>
 </p>
 
-<h1 align="center">📮 deadletter</h1>
+<h1 align="center">📮 deadLetter</h1>
 <h3 align="center"><em>Where messages go to rest.</em></h3>
 
 <p align="center">
@@ -19,14 +19,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="deadletter dashboard: live counters for emails, Kafka, Redis and webhooks" width="900"/>
+  <img src="docs/demo.gif" alt="deadLetter demo: inbox with a rendered email, webhook inbox, Kafka overview and Redis overview" width="900"/>
 </p>
 
 ```console
 $ brew tap deadletter-engine/deadletter && brew install deadletter
 $ deadletter up --smtp :1025 --kafka :9092 --redis :6379
 
-📮 deadletter v3.9.0 · Where messages go to rest
+📮 deadLetter v3.9.0 · Where messages go to rest
 [14:02:18] ● storage   ./data · 0 captured
 [14:02:18] ● kafka     brokers :9092
 [14:02:18] ● redis     :6379
@@ -455,7 +455,8 @@ Selected endpoints. Everything is JSON; nothing requires auth on a local bind.
 
 ```
 GET  /health
-GET  /events                          # SSE: email, replay, retention, kafka, webhook
+GET  /events                          # SSE feed of every bus event (see below)
+GET  /openapi.yaml                    # the full OpenAPI 3.1 document
 ```
 
 **Emails**
@@ -486,9 +487,10 @@ GET  /kafka/topics | POST | DELETE /kafka/topics/:name
 GET  /kafka/topics/:name/messages?partition=&offset=&limit=
 POST /kafka/topics/:name/messages
 GET  /kafka/topics/:name/tail         # SSE
-GET  /kafka/consumers
-POST /kafka/consumers/:group/reset
-GET  /kafka/schemas | POST
+GET  /kafka/consumers | /kafka/consumers/:groupId
+POST /kafka/consumers/:groupId/reset   # body: {"to":"earliest"|"latest"}
+GET  /kafka/schemas
+GET  /kafka/schemas/:subject | POST | DELETE
 POST /kafka/deserialize
 ```
 
@@ -500,8 +502,9 @@ GET  /redis/info
 GET  /redis/databases
 GET  /redis/channels
 POST /redis/publish                   # body: {"channel":"...","message":"..."}
-GET  /redis/subscribe/:channel        # SSE
-GET  /redis/keys?pattern=&count=
+GET  /redis/subscribe/:channel        # SSE, channel or pattern
+GET  /redis/subscribe                 # SSE, every channel
+GET  /redis/keys?pattern=&limit=
 ```
 
 **Webhooks**
@@ -511,7 +514,8 @@ GET  /webhook/requests | /webhook/requests/:id
 POST /webhook/replay
 GET  /webhook/config | PUT
 POST /webhook/cleanup
-ANY  /webhooks/*path                  # catch-all; stored as capture
+GET  /webhook/events                  # SSE, webhook events only
+GET|POST|PUT|PATCH|DELETE /webhooks/*path   # catch-all, stored as a capture
 ```
 
 **Updates**
@@ -523,26 +527,18 @@ POST /update/apply                    # in-place update (same as `deadletter upd
 
 ## Server-Sent Events
 
-Every live view in the UI is powered by the same bus:
+Every live view in the UI reads one feed, `GET /events`. The server writes plain `data:` lines (no `event:` field),
+so consume it with `EventSource.onmessage` or `curl -N`. Each line is a JSON object with `type`, `timestamp` and `payload`:
 
 ```
-event: email.received
-data:  { "id": "...", "from": "...", "subject": "..." }
-
-event: webhook.received
-data:  { "id": "...", "method": "POST", "path": "/webhooks/stripe" }
-
-event: kafka.tail
-data:  { "topic": "...", "partition": 0, "offset": 42, "key": "...", "value": "..." }
-
-event: redis.message
-data:  { "channel": "...", "payload": "..." }
-
-event: retention.cleanup
-data:  { "removed": 17 }
+data: {"type":"email.received","timestamp":"2026-12-25T16:57:20Z","payload":{"id":"165720-…","from":"qa@example.test","subject":"Build completed"}}
+data: {"type":"webhook.received","timestamp":"…","payload":{"id":"wh-165339-…","method":"POST","path":"/stripe/payment_intent"}}
+data: {"type":"kafka.message.received","timestamp":"…","payload":{"topic":"orders.created","partition":0,"offset":42,"key":"k-1001"}}
+data: {"type":"retention.cleanup","timestamp":"…","payload":{"scope":"retention","retention_minutes":4320,"deleted":14,"freed_bytes":1048576,"ids":["…"]}}
 ```
 
-Consume with any EventSource client.
+Kafka tails (`/kafka/topics/:name/tail`), Redis subscriptions (`/redis/subscribe`) and the webhook-only feed (`/webhook/events`)
+are separate streams with their own payloads. The complete list of event types and payload keys is in [`docs/openapi.yaml`](./docs/openapi.yaml).
 
 ## Data model
 
