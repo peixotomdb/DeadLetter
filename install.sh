@@ -40,7 +40,9 @@ detect_os() {
   case "$(uname -s)" in
     Darwin) echo darwin ;;
     Linux)  echo linux ;;
-    *) die "unsupported OS: $(uname -s). Use Docker: docker run peixotomdb/deadletter" ;;
+    MINGW*|MSYS*|CYGWIN*|Windows_NT)
+      die "Windows is not supported by this installer. Download the windows zip from https://github.com/$REPO/releases or use Docker: docker run peixotomdb/deadletter" ;;
+    *) die "unsupported OS: $(uname -s). Download a release from https://github.com/$REPO/releases or use Docker: docker run peixotomdb/deadletter" ;;
   esac
 }
 
