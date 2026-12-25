@@ -30,7 +30,7 @@ func TestNewStoreUsesDefaultsWhenFileMissing(t *testing.T) {
 
 func TestNewStoreRejectsInvalidJSON(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.json")
-	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	if _, err := NewStore(path); err == nil || !strings.Contains(err.Error(), "parse config") {
@@ -124,7 +124,7 @@ func TestStorePersistIsAtomic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Stat: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o644 {
+	if perm := info.Mode().Perm(); perm != 0o600 {
 		t.Errorf("config permissions = %o, want 644", perm)
 	}
 }
