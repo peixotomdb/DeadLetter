@@ -14,6 +14,7 @@ import (
 
 // ---------- Config ----------
 
+// handleGetKafkaConfig serves GET /kafka/config: returns the Kafka settings and whether the cluster is reachable.
 func (s *Server) handleGetKafkaConfig(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusOK, gin.H{"config": kafka.DefaultClusterConfig(), "connected": false})
@@ -24,6 +25,7 @@ func (s *Server) handleGetKafkaConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"config": cfg, "connected": connected})
 }
 
+// handleUpdateKafkaConfig serves PUT /kafka/config: persists Kafka settings and reconnects the client.
 func (s *Server) handleUpdateKafkaConfig(c *gin.Context) {
 	var cfg kafka.ClusterConfig
 	if err := c.ShouldBindJSON(&cfg); err != nil {
@@ -51,6 +53,7 @@ func (s *Server) handleUpdateKafkaConfig(c *gin.Context) {
 
 // ---------- Brokers ----------
 
+// handleListBrokers serves GET /kafka/brokers: lists cluster brokers.
 func (s *Server) handleListBrokers(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -66,6 +69,7 @@ func (s *Server) handleListBrokers(c *gin.Context) {
 
 // ---------- Topics ----------
 
+// handleListTopics serves GET /kafka/topics: lists topics with partition and message counts.
 func (s *Server) handleListTopics(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -90,6 +94,7 @@ func (s *Server) handleListTopics(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"topics": enriched})
 }
 
+// handleGetTopic serves GET /kafka/topics/:name: returns per-partition details for one topic.
 func (s *Server) handleGetTopic(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -113,6 +118,7 @@ func (s *Server) handleGetTopic(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"topic": topic, "message_count": messageCount, "offsets": offsets})
 }
 
+// handleCreateTopic serves POST /kafka/topics: creates a topic.
 func (s *Server) handleCreateTopic(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -142,6 +148,7 @@ func (s *Server) handleCreateTopic(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"created": req.Name})
 }
 
+// handleDeleteTopic serves DELETE /kafka/topics/:name: deletes a topic.
 func (s *Server) handleDeleteTopic(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -158,6 +165,7 @@ func (s *Server) handleDeleteTopic(c *gin.Context) {
 
 // ---------- Messages ----------
 
+// handleBrowseMessages serves GET /kafka/topics/:name/messages: reads a page of messages from one partition.
 func (s *Server) handleBrowseMessages(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -186,6 +194,7 @@ func (s *Server) handleBrowseMessages(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"messages": messages, "count": len(messages)})
 }
 
+// handleProduceMessage serves POST /kafka/topics/:name/messages: produces a message with optional key and headers.
 func (s *Server) handleProduceMessage(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -214,6 +223,7 @@ func (s *Server) handleProduceMessage(c *gin.Context) {
 
 // ---------- Consumer Groups ----------
 
+// handleListConsumerGroups serves GET /kafka/consumers: lists consumer groups with total lag.
 func (s *Server) handleListConsumerGroups(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -230,6 +240,7 @@ func (s *Server) handleListConsumerGroups(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"groups": groups})
 }
 
+// handleGetConsumerGroup serves GET /kafka/consumers/:groupId: returns members and per-partition offsets for one group.
 func (s *Server) handleGetConsumerGroup(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -244,6 +255,7 @@ func (s *Server) handleGetConsumerGroup(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"group": group})
 }
 
+// handleResetOffsets serves POST /kafka/consumers/:groupId/reset: resets a group to earliest or latest offsets.
 func (s *Server) handleResetOffsets(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})
@@ -266,6 +278,7 @@ func (s *Server) handleResetOffsets(c *gin.Context) {
 
 // ---------- Schema Registry ----------
 
+// handleListSchemas serves GET /kafka/schemas: lists Schema Registry subjects.
 func (s *Server) handleListSchemas(c *gin.Context) {
 	if s.SchemaRegistry == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "schema registry not configured"})
@@ -282,6 +295,7 @@ func (s *Server) handleListSchemas(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"subjects": subjects})
 }
 
+// handleGetSchema serves GET /kafka/schemas/:subject: returns one subject version (latest by default).
 func (s *Server) handleGetSchema(c *gin.Context) {
 	if s.SchemaRegistry == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "schema registry not configured"})
@@ -297,6 +311,7 @@ func (s *Server) handleGetSchema(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"schema": schema})
 }
 
+// handleRegisterSchema serves POST /kafka/schemas/:subject: registers a new schema version under a subject.
 func (s *Server) handleRegisterSchema(c *gin.Context) {
 	if s.SchemaRegistry == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "schema registry not configured"})
@@ -316,6 +331,7 @@ func (s *Server) handleRegisterSchema(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"schema": schema})
 }
 
+// handleDeleteSchema serves DELETE /kafka/schemas/:subject: deletes a subject from the registry.
 func (s *Server) handleDeleteSchema(c *gin.Context) {
 	if s.SchemaRegistry == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "schema registry not configured"})
@@ -331,6 +347,7 @@ func (s *Server) handleDeleteSchema(c *gin.Context) {
 
 // ---------- Deserialization ----------
 
+// handleDeserializeMessage serves POST /kafka/deserialize: decodes a Confluent wire-format payload using the registry.
 func (s *Server) handleDeserializeMessage(c *gin.Context) {
 	if s.SchemaRegistry == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "schema registry not configured"})
@@ -372,6 +389,7 @@ func (s *Server) handleDeserializeMessage(c *gin.Context) {
 
 // ---------- Live Tail (SSE) ----------
 
+// handleTailMessages serves GET /kafka/topics/:name/tail: streams new messages for a partition over SSE.
 func (s *Server) handleTailMessages(c *gin.Context) {
 	if s.KafkaClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "kafka not configured"})

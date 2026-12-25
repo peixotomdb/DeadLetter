@@ -1,3 +1,5 @@
+// Kafka API client: config, brokers, topics, messages, consumer groups,
+// Schema Registry and deserialization endpoints.
 import type {
   KafkaConfig,
   KafkaConfigResponse,

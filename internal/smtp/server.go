@@ -1,3 +1,6 @@
+// Package smtp implements the SMTP sink. It accepts any sender and recipient,
+// never relays, and hands every completed DATA payload to the storage layer
+// so it ends up on disk as a raw .eml plus a JSON sidecar.
 package smtp
 
 import (

@@ -28,6 +28,7 @@ type sendTestResponse struct {
 	Error    string `json:"error,omitempty"`
 }
 
+// handleSendTestEmail serves POST /emails/send-test: delivers a synthetic email to the local SMTP sink.
 func (s *Server) handleSendTestEmail(c *gin.Context) {
 	var req sendTestRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

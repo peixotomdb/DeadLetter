@@ -1,3 +1,4 @@
+// Helpers to prepare captured HTML email bodies for the sandboxed preview.
 const DOCTYPE_RE = /<!doctype html/i
 const HTML_TAG_RE = /<html[\s>]/i
 const STYLE_BLOCK_RE = /<style[\s\S]*?<\/style>/gi

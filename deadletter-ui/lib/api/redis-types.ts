@@ -1,3 +1,4 @@
+// Response and request shapes for the /redis endpoints. Mirrors internal/redis.
 export interface RedisConfig {
   addr: string
   password?: string

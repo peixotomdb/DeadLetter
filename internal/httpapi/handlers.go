@@ -9,6 +9,7 @@ import (
 	"github.com/peixotomdb/deadletter/internal/storage"
 )
 
+// handleListEmails serves GET /emails: lists captured emails, newest first.
 func (s *Server) handleListEmails(c *gin.Context) {
 	if wantsHTML(c) {
 		s.serveUI(c)
@@ -22,6 +23,7 @@ func (s *Server) handleListEmails(c *gin.Context) {
 	c.JSON(http.StatusOK, EmailListResponse{Items: records})
 }
 
+// handleGetEmail serves GET /emails/:id: returns metadata, state and the parsed body of one email.
 func (s *Server) handleGetEmail(c *gin.Context) {
 	id := c.Param("id")
 	if id == "" {
@@ -37,6 +39,7 @@ func (s *Server) handleGetEmail(c *gin.Context) {
 	c.AbortWithStatusJSON(http.StatusNotFound, ErrorResponse{Error: "email not found"})
 }
 
+// handleGetEmailRaw serves GET /emails/:id/raw: returns the raw .eml bytes.
 func (s *Server) handleGetEmailRaw(c *gin.Context) {
 	id := c.Param("id")
 	if id == "" {

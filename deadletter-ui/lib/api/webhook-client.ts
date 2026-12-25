@@ -1,3 +1,4 @@
+// Webhook API client: list, get, replay, config and cleanup for /webhook.
 import type {
   WebhookListResponse,
   WebhookDetailResponse,

@@ -10,12 +10,15 @@ import (
 	"github.com/linkedin/goavro/v2"
 )
 
+// DeserializeResult is a decoded Confluent wire-format payload together with
+// the schema that was used to decode it.
 type DeserializeResult struct {
 	Deserialized string `json:"deserialized"`
 	SchemaID     int    `json:"schema_id"`
 	SchemaType   string `json:"schema_type"`
 }
 
+// GetSchemaByID fetches a schema from the registry by its global ID.
 func (sr *SchemaRegistryClient) GetSchemaByID(ctx context.Context, id int) (*SchemaVersion, error) {
 	if sr.BaseURL == "" {
 		return nil, fmt.Errorf("schema registry URL not configured")
@@ -30,6 +33,9 @@ func (sr *SchemaRegistryClient) GetSchemaByID(ctx context.Context, id int) (*Sch
 	return &sv, nil
 }
 
+// DeserializeMessage decodes a Confluent wire-format message (magic byte,
+// 4-byte schema ID, payload) using the schema fetched from sr. AVRO payloads
+// are decoded to JSON; JSON and PROTOBUF payloads are returned as-is.
 func DeserializeMessage(ctx context.Context, sr *SchemaRegistryClient, data []byte) (*DeserializeResult, error) {
 	if len(data) < 5 || data[0] != 0x00 {
 		return nil, fmt.Errorf("not confluent wire format")

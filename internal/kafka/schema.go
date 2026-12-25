@@ -27,8 +27,8 @@ func NewSchemaRegistryClient(baseURL string) *SchemaRegistryClient {
 
 // SubjectInfo describes a schema subject.
 type SubjectInfo struct {
-	Subject    string `json:"subject"`
-	Versions   []int  `json:"versions"`
+	Subject    string         `json:"subject"`
+	Versions   []int          `json:"versions"`
 	LastSchema *SchemaVersion `json:"last_schema,omitempty"`
 }
 

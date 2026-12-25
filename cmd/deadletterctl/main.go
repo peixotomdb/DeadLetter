@@ -1,3 +1,6 @@
+// Command deadletterctl is a small CLI that talks to a running deadletter
+// server over its HTTP API: list, show, replay and export captured emails.
+// The API base URL comes from --api or the DEADLETTER_API environment variable.
 package main
 
 import (
