@@ -10,6 +10,7 @@ type replayRequest struct {
 	ID string `json:"id"`
 }
 
+// handleReplay serves POST /replay: re-sends one captured email through the configured replay target.
 func (s *Server) handleReplay(c *gin.Context) {
 	if s.ReplayService == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "replay service unavailable"})

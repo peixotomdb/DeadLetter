@@ -1,4 +1,5 @@
 "use client"
+// Plays a short notification sound on new captures when the user enabled it.
 
 import { useCallback, useRef } from "react"
 

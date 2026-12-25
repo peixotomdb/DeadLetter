@@ -1,3 +1,9 @@
+// Command deadletter is the capture server: it listens for SMTP on one port,
+// serves the HTTP API, the embedded web UI and the webhook catch-all on
+// another, and optionally connects to Kafka and Redis as a client.
+//
+// Subcommands: up (default), init, update, version, help. Run
+// `deadletter help` for the flag reference.
 package main
 
 import (

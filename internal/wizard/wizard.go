@@ -34,11 +34,13 @@ type Result struct {
 	WrotePath string
 }
 
+// KafkaAnswers holds the Kafka choices made in the wizard.
 type KafkaAnswers struct {
 	Enabled bool
 	Brokers string
 }
 
+// RedisAnswers holds the Redis choices made in the wizard.
 type RedisAnswers struct {
 	Enabled bool
 	Addr    string

@@ -29,7 +29,7 @@ const (
 // Options controls the update flow.
 type Options struct {
 	CurrentVersion string    // e.g. v1.2.0
-	Repo           string    // defaults to peixotomdb/deadletter
+	Repo           string    // defaults to defaultRepo (the public release repo)
 	Out            io.Writer // defaults to os.Stdout
 	CheckOnly      bool      // if true, only report availability
 }

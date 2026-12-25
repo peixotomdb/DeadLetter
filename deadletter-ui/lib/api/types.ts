@@ -1,3 +1,5 @@
+// Shapes for the email, replay, retention and health endpoints. Mirrors the
+// Go types in internal/storage and internal/httpapi.
 export interface EmailRecord {
   immutable: {
     id: string

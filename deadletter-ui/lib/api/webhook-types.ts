@@ -1,3 +1,4 @@
+// Shapes for the /webhook endpoints. Mirrors the Go types in internal/webhook.
 export interface WebhookRequest {
   id: string
   received_at: string

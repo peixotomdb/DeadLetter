@@ -1,3 +1,5 @@
+// Email API client: base URL resolution, JSON fetch helper and the email,
+// replay, retention and health endpoints.
 import type {
   CleanupResponse,
   CleanupSummary,

@@ -1,3 +1,7 @@
+// Package storage is the persistence layer for captured emails. Every message
+// is written as an immutable raw .eml file plus a mutable JSON state sidecar
+// under a per-day directory. The in-memory Index is rebuilt from disk on
+// startup and serves listings, lookups and metrics.
 package storage
 
 import (

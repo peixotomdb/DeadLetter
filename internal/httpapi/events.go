@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// handleEvents serves GET /events: streams every bus event to the client as Server-Sent Events.
 func (s *Server) handleEvents(c *gin.Context) {
 	if s.Events == nil {
 		c.Status(http.StatusNotFound)

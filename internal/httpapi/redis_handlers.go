@@ -11,6 +11,7 @@ import (
 
 // ---------- Config ----------
 
+// handleGetRedisConfig serves GET /redis/config: returns the Redis settings and whether the server is reachable.
 func (s *Server) handleGetRedisConfig(c *gin.Context) {
 	if s.RedisClient == nil {
 		c.JSON(http.StatusOK, gin.H{"config": redisclient.DefaultConfig(), "connected": false})
@@ -21,6 +22,7 @@ func (s *Server) handleGetRedisConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"config": cfg, "connected": connected})
 }
 
+// handleUpdateRedisConfig serves PUT /redis/config: persists Redis settings and reconnects the client.
 func (s *Server) handleUpdateRedisConfig(c *gin.Context) {
 	var cfg redisclient.Config
 	if err := c.ShouldBindJSON(&cfg); err != nil {
@@ -48,6 +50,7 @@ func (s *Server) handleUpdateRedisConfig(c *gin.Context) {
 
 // ---------- Server Info ----------
 
+// handleRedisInfo serves GET /redis/info: returns server version, mode, clients, memory and uptime.
 func (s *Server) handleRedisInfo(c *gin.Context) {
 	if s.RedisClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "redis not configured"})
@@ -64,6 +67,7 @@ func (s *Server) handleRedisInfo(c *gin.Context) {
 
 // ---------- Channels ----------
 
+// handleListRedisChannels serves GET /redis/channels: lists active pub/sub channels with subscriber counts.
 func (s *Server) handleListRedisChannels(c *gin.Context) {
 	if s.RedisClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "redis not configured"})
@@ -80,6 +84,7 @@ func (s *Server) handleListRedisChannels(c *gin.Context) {
 
 // ---------- Publish ----------
 
+// handleRedisPublish serves POST /redis/publish: publishes a message to a channel.
 func (s *Server) handleRedisPublish(c *gin.Context) {
 	if s.RedisClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "redis not configured"})
@@ -108,6 +113,7 @@ func (s *Server) handleRedisPublish(c *gin.Context) {
 
 // ---------- Subscribe (SSE) ----------
 
+// handleRedisSubscribe serves GET /redis/subscribe/:channel: streams messages from one channel or pattern over SSE.
 func (s *Server) handleRedisSubscribe(c *gin.Context) {
 	if s.RedisClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "redis not configured"})
@@ -161,6 +167,7 @@ func (s *Server) handleRedisSubscribe(c *gin.Context) {
 
 // ---------- Subscribe All (SSE with pattern) ----------
 
+// handleRedisSubscribeAll serves GET /redis/subscribe: streams messages from every channel over SSE.
 func (s *Server) handleRedisSubscribeAll(c *gin.Context) {
 	if s.RedisClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "redis not configured"})
@@ -207,6 +214,7 @@ func (s *Server) handleRedisSubscribeAll(c *gin.Context) {
 
 // ---------- Keys ----------
 
+// handleRedisKeys serves GET /redis/keys: scans keys matching a pattern.
 func (s *Server) handleRedisKeys(c *gin.Context) {
 	if s.RedisClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "redis not configured"})
@@ -225,6 +233,7 @@ func (s *Server) handleRedisKeys(c *gin.Context) {
 
 // ---------- Databases ----------
 
+// handleRedisDatabases serves GET /redis/databases: lists databases with key counts.
 func (s *Server) handleRedisDatabases(c *gin.Context) {
 	if s.RedisClient == nil {
 		c.JSON(http.StatusServiceUnavailable, ErrorResponse{Error: "redis not configured"})

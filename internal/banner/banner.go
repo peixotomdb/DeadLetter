@@ -92,9 +92,15 @@ func (p *Printer) Line(level Level, label, msg string) {
 }
 
 // OK is shorthand for Line(LevelOK, ...).
-func (p *Printer) OK(label, msg string)   { p.Line(LevelOK, label, msg) }
+func (p *Printer) OK(label, msg string) { p.Line(LevelOK, label, msg) }
+
+// Warn is shorthand for Line(LevelWarn, ...).
 func (p *Printer) Warn(label, msg string) { p.Line(LevelWarn, label, msg) }
-func (p *Printer) Err(label, msg string)  { p.Line(LevelErr, label, msg) }
+
+// Err is shorthand for Line(LevelErr, ...).
+func (p *Printer) Err(label, msg string) { p.Line(LevelErr, label, msg) }
+
+// Info is shorthand for Line(LevelInfo, ...).
 func (p *Printer) Info(label, msg string) { p.Line(LevelInfo, label, msg) }
 
 // Footer prints a single blank-line break plus a friendly pointer.
