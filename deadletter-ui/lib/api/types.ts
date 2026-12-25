@@ -21,6 +21,9 @@ export interface EmailRecord {
     replay_count: number
     flags: string[]
   }
+  derived: {
+    repeated: boolean
+  }
   parsed?: ParsedEmail
 }
 
