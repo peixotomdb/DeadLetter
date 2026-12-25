@@ -2,6 +2,8 @@ module github.com/peixotomdb/deadletter
 
 go 1.26.10
 
+toolchain go1.26.12
+
 require (
 	fyne.io/systray v1.12.2
 	github.com/gin-contrib/cors v1.7.12
