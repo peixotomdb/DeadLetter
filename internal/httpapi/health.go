@@ -24,8 +24,31 @@ type healthResponse struct {
 }
 
 type webhookHealthInfo struct {
-	Metrics webhook.Metrics      `json:"metrics"`
-	Config  config.WebhookConfig `json:"config"`
+	Metrics webhook.Metrics `json:"metrics"`
+	// Only what a status page needs. /health is unauthenticated and polled by
+	// the UI, so the verification secret and the forward target URL (which can
+	// carry credentials or tokens) are never here; the settings editor reads
+	// the full config through /webhook/config.
+	Config webhookHealthConfig `json:"config"`
+}
+
+type webhookHealthConfig struct {
+	ForwardEnabled         bool `json:"forward_enabled"`
+	ForwardTimeoutSeconds  int  `json:"forward_timeout_seconds"`
+	ForwardRetryCount      int  `json:"forward_retry_count"`
+	ResponseStatusCode     int  `json:"response_status_code"`
+	VerificationConfigured bool `json:"verification_configured"`
+}
+
+// webhookHealth reduces the webhook config to its non-sensitive status fields.
+func webhookHealth(cfg config.WebhookConfig) webhookHealthConfig {
+	return webhookHealthConfig{
+		ForwardEnabled:         cfg.Forward.Enabled,
+		ForwardTimeoutSeconds:  cfg.Forward.TimeoutSeconds,
+		ForwardRetryCount:      cfg.Forward.RetryCount,
+		ResponseStatusCode:     cfg.Response.StatusCode,
+		VerificationConfigured: cfg.VerificationSecret != "",
+	}
 }
 
 type componentStatus struct {
@@ -74,11 +97,11 @@ func (s *Server) handleHealth(c *gin.Context) {
 	if s.ConfigStore != nil {
 		resp.Replay.Config = s.ConfigStore.Replay()
 		resp.Retention.Config = s.ConfigStore.Retention()
-		resp.Webhooks.Config = s.ConfigStore.Webhook()
+		resp.Webhooks.Config = webhookHealth(s.ConfigStore.Webhook())
 	} else {
 		resp.Replay.Config = config.DefaultReplayConfig()
 		resp.Retention.Config = config.DefaultRetentionConfig()
-		resp.Webhooks.Config = config.DefaultWebhookConfig()
+		resp.Webhooks.Config = webhookHealth(config.DefaultWebhookConfig())
 	}
 	if s.WebhookIndex != nil {
 		resp.Webhooks.Metrics = s.WebhookIndex.MetricsSnapshot()
