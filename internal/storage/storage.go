@@ -142,7 +142,13 @@ func (s *Saver) List() ([]*Email, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || filepath.Ext(path) != ".json" {
+		if d.IsDir() {
+			if isForeignDir(root, path) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".json" {
 			return nil
 		}
 		email, loadErr := s.loadEmail(path)
@@ -169,6 +175,22 @@ func (s *Saver) List() ([]*Email, error) {
 	return emails, nil
 }
 
+// isForeignDir reports whether a directory directly under the data root
+// belongs to another store and must not be walked as email storage. The
+// webhook inbox keeps its own JSON files under data/webhooks; treating those as
+// email sidecars would mark them empty and delete them on every start.
+func isForeignDir(root, path string) bool {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || rel == "." {
+		return false
+	}
+	switch rel {
+	case "webhooks":
+		return true
+	}
+	return false
+}
+
 // isEmptyEmail reports whether a loaded record is missing the core envelope
 // fields — typically the result of a partial write or a crashed save.
 func isEmptyEmail(email *Email) bool {
@@ -189,7 +211,13 @@ func (s *Saver) Load(id string) (*Email, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || filepath.Ext(path) != ".json" {
+		if d.IsDir() {
+			if isForeignDir(root, path) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".json" {
 			return nil
 		}
 		if strings.TrimSuffix(d.Name(), ".json") != id {
@@ -357,7 +385,13 @@ func (s *Saver) CleanupOlderThan(cutoff time.Time) (*CleanupSummary, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || filepath.Ext(path) != ".json" {
+		if d.IsDir() {
+			if isForeignDir(root, path) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".json" {
 			return nil
 		}
 
