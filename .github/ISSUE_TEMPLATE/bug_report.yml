@@ -1,0 +1,57 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly.
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: deadletter version
+      description: Output of `deadletter version`, or the Docker tag.
+      placeholder: v3.9.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Homebrew
+        - install.sh
+        - Docker
+        - From source
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Which surface?
+      multiple: true
+      options:
+        - SMTP / emails
+        - Kafka
+        - Redis
+        - Webhooks
+        - Web UI
+        - CLI / deadletterctl
+        - Menu bar app
+        - Install / update
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, what you got. Paste logs or boot output if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. deadletter up --kafka :9092
+        2. open /kafka, click ...
+        3. ...
+  - type: input
+    id: os
+    attributes:
+      label: OS / arch
+      placeholder: macOS 15 arm64, Ubuntu 24.04 amd64, ...
