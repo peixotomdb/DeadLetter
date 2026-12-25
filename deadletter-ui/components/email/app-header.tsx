@@ -63,7 +63,9 @@ export function EmailAppHeader({
 
   const eventIndicator =
     summary.eventStatusVariant === "warn" ? (
-      <Loader2 className="h-3.5 w-3.5 text-amber-500 animate-spin" aria-label="reconnecting" title="Reconnecting" />
+      <Loader2 className="h-3.5 w-3.5 text-amber-500 animate-spin" aria-label="reconnecting">
+        <title>Reconnecting</title>
+      </Loader2>
     ) : summary.eventStatusVariant === "accent" ? (
       <span
         className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"
