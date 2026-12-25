@@ -8,6 +8,10 @@ updates:
       default-days: 7
     groups:
       go-deps:
+        applies-to: version-updates
+        patterns: ["*"]
+      go-security:
+        applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: npm
     directory: /deadletter-ui
@@ -17,6 +21,10 @@ updates:
       default-days: 7
     groups:
       ui-deps:
+        applies-to: version-updates
+        patterns: ["*"]
+      ui-security:
+        applies-to: security-updates
         patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
@@ -26,4 +34,8 @@ updates:
       default-days: 7
     groups:
       actions:
+        applies-to: version-updates
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
         patterns: ["*"]
