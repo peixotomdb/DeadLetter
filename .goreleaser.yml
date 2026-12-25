@@ -19,6 +19,7 @@ builds:
     goos:
       - darwin
       - linux
+      - windows
     goarch:
       - amd64
       - arm64
@@ -33,6 +34,7 @@ builds:
     goos:
       - darwin
       - linux
+      - windows
     goarch:
       - amd64
       - arm64
@@ -62,19 +64,63 @@ archives:
       - deadletterctl
       - deadletter-menu
     # deadletter-menu only builds for darwin (needs CGO+Cocoa), so darwin
-    # archives carry 3 binaries and linux archives carry 2. Goreleaser wants
-    # matching counts by default.
+    # archives carry 3 binaries while linux and windows archives carry 2.
+    # Goreleaser wants matching counts by default.
     allow_different_binary_count: true
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats:
       - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
     files:
       - README.md
       - LICENSE*
 
+# Linux packages (deb + rpm) for amd64/arm64, built from the two CGO-free
+# binaries. No systemd unit: run `deadletter up` by hand or under your own
+# supervisor.
+nfpms:
+  - id: deadletter
+    package_name: deadletter
+    ids:
+      - deadletter
+      - deadletterctl
+    maintainer: "Luís Peixoto <luis.peixoto@ceiia.com>"
+    homepage: https://deadletter.peixotomdb.com
+    description: "Local-first message inbox: SMTP, Kafka, Redis and webhooks in one binary"
+    license: MIT
+    bindir: /usr/bin
+    formats:
+      - deb
+      - rpm
+
 checksum:
   name_template: checksums.txt
   algorithm: sha256
+
+# One SPDX SBOM per archive, generated with syft (installed in the release
+# workflow by anchore/sbom-action/download-syft).
+sboms:
+  - artifacts: archive
+
+# Keyless cosign signature over checksums.txt. The certificate is issued by
+# Fulcio against the GitHub Actions OIDC token, so the release job needs
+# `id-token: write`. Verify with:
+#   cosign verify-blob --certificate checksums.txt.pem --signature checksums.txt.sig \
+#     --certificate-identity-regexp 'https://github.com/peixotomdb/DeadLetter' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+signs:
+  - cmd: cosign
+    certificate: "${artifact}.pem"
+    args:
+      - sign-blob
+      - "--output-certificate=${certificate}"
+      - "--output-signature=${signature}"
+      - "${artifact}"
+      - "--yes"
+    artifacts: checksum
 
 release:
   github:
