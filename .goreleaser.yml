@@ -87,7 +87,7 @@ nfpms:
     ids:
       - deadletter
       - deadletterctl
-    maintainer: "Luís Peixoto <luis.peixoto@ceiia.com>"
+    maintainer: "Luís Peixoto <peixotomdb@gmail.com>"
     homepage: https://deadletter.peixotomdb.com
     description: "Local-first message inbox: SMTP, Kafka, Redis and webhooks in one binary"
     license: MIT

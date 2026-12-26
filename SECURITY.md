@@ -17,7 +17,7 @@ Reports we do want to hear about:
 
 ## Reporting
 
-Email **luis.peixoto@ceiia.com** with a description, steps to reproduce and the version
+Email **peixotomdb@gmail.com** with a description, steps to reproduce and the version
 (`deadletter version`). Please do not file a public GitHub issue for security problems.
 
 You will get an acknowledgement within a few days. Fixes ship as a normal release; credit is given

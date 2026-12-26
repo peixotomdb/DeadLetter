@@ -6,4 +6,4 @@ In short: be respectful, assume good intent, keep discussions about the work. Ha
 attacks and discriminatory language are not tolerated anywhere in the project's spaces (issues, pull
 requests, discussions, release notes).
 
-Reports can be sent to luis.peixoto@ceiia.com. They are handled privately.
+Reports can be sent to peixotomdb@gmail.com. They are handled privately.
