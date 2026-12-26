@@ -16,6 +16,7 @@
   <a href="https://github.com/peixotomdb/deadletter/actions/workflows/go.yml"><img alt="CI" src="https://github.com/peixotomdb/deadletter/actions/workflows/go.yml/badge.svg"></a>
   <img alt="Go" src="https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go&logoColor=white">
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-green"></a>
+  <a href="https://deadletter.peixotomdb.com"><img alt="Website" src="https://img.shields.io/badge/website-deadletter.peixotomdb.com-0b0b0b"></a>
 </p>
 
 <p align="center">
